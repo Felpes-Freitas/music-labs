@@ -9,7 +9,7 @@ import { INSTRUMENTS, PRESETS } from '../../core/registry';
 import { patternLength, uid, color, STEP, type Clip, type InstrumentType, type Pattern } from '../../core/model';
 import { ins, rem, type Op } from '../../core/ops';
 import { MenuTree, type MenuItem } from './widgets';
-import { instrumentMenu, loadLib, libNow, type Lib } from '../addmenu';
+import { instrumentMenu, useLib } from '../addmenu';
 import { addSampleChannel } from './Browser';
 
 
@@ -25,10 +25,7 @@ export function fillOps(patId: string, track: number, start: number, end: number
 }
 
 export function SelectionMenu(p: { x: number; y: number; track: number; sel: { start: number; end: number }; onClose: () => void }) {
-  const [lib, setLib] = useState<Lib | null>(libNow());
-  useEffect(() => {
-    if (!lib) loadLib().then(setLib);
-  }, []);
+  const lib = useLib();
   const proj = state.project;
   const { start, end } = p.sel;
   const track = Math.max(0, p.track); // tracks infinitas: a clicada passa a existir se for usada

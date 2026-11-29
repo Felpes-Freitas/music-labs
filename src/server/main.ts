@@ -22,7 +22,8 @@ import { emptyProject, PPQ, PROJECT_EXT } from '../core/model.js';
 import { Store, listProjects, RENDERS_DIR, SAMPLES_DIR, PROJECTS_DIR, RECORDINGS_DIR, IMPORTS_DIR, STATE_DIR, safeName } from './store.js';
 import { startMonitor, stopMonitor, monitorStatus, monitorSources } from './monitor.js';
 import { loadSample } from './samples.js';
-import { initLibrary, library, libraryStatus, rescanLibrary, sampleTree, searchLibrary } from './library.js';
+import { initLibrary, library, libraryStatus, refreshSource, rescanLibrary, sampleTree, searchLibrary, setFixedSources } from './library.js';
+import { DOWNLOADS_DIR, downloadToPack, listPacks, removeDownload, renameDownload } from './downloads.js';
 import { AUDIO_EXT, FL_DIR, resolveFlPath, wavFor } from './samples.js';
 import { renderProject } from './render.js';
 import { localKit, localSample } from './localkit.js';
@@ -186,13 +187,14 @@ function browseRoots() {
   const roots: { name: string; path: string }[] = [];
   const add = (name: string, path: string) => existsSync(path) && roots.push({ name, path });
   add('Samples do Music Labs', SAMPLES_DIR);
+  add('Downloads', DOWNLOADS_DIR);
   const ix = library();
   if (ix) for (const src of ix.sources) add(src.label, src.root);
   else add('Packs do FL Studio', join(FL_DIR, 'Data/Patches/Packs'));
   add('Música', join(homedir(), 'Música'));
   add('Music', join(homedir(), 'Music'));
   add('Músicas', join(homedir(), 'Músicas'));
-  add('Downloads', join(homedir(), 'Downloads'));
+  add('Downloads do computador', join(homedir(), 'Downloads'));
   const wineDocs = join(homedir(), '.wine/drive_c/users');
   if (existsSync(wineDocs))
     for (const u of readdirSync(wineDocs)) add(`Projetos FL (${u})`, join(wineDocs, u, 'Documents/Image-Line/FL Studio/Projects'));
@@ -474,6 +476,29 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
         return json(res, 200, sampleTree());
       case 'GET /api/library':
         return json(res, 200, libraryStatus());
+      case 'GET /api/downloads':
+        return json(res, 200, listPacks());
+      case 'POST /api/downloads': {
+        // { pack, files: [{ url, name?, page?, author?, license? }] }
+        const b = await body(req);
+        if (!b?.pack || !Array.isArray(b.files) || !b.files.length) return json(res, 400, { error: 'pack e files são obrigatórios' });
+        const r = await downloadToPack(String(b.pack), b.files);
+        const n = r.results.reduce((k, x) => k + (x.ok ? x.files.length : 0), 0);
+        await downloadsChanged(n ? `Downloads › ${r.pack}: ${n === 1 ? '1 som novo' : `${n} sons novos`}` : undefined);
+        return json(res, 200, r);
+      }
+      case 'POST /api/downloads/remove': {
+        const b = await body(req);
+        const r = removeDownload(String(b?.pack ?? ''), b?.file ? String(b.file) : undefined);
+        await downloadsChanged();
+        return json(res, 200, r);
+      }
+      case 'POST /api/downloads/rename': {
+        const b = await body(req);
+        const r = renameDownload(String(b?.pack ?? ''), String(b?.to ?? ''), b?.file ? String(b.file) : undefined);
+        await downloadsChanged();
+        return json(res, 200, r);
+      }
       case 'POST /api/library/rescan': {
         rescanLibrary(false, announceLibrary);
         return json(res, 200, { scanning: true });
@@ -585,6 +610,13 @@ function serveStatic(pathname: string, res: ServerResponse) {
 }
 
 /** Avisa a tela quando a varredura termina. */
+/** Pacotes mudaram: atualiza só a fonte Downloads na biblioteca e avisa as janelas. */
+async function downloadsChanged(text?: string) {
+  await refreshSource(DOWNLOADS_SOURCE);
+  if (text) broadcast({ type: 'toast', text, from: 'mcp' });
+  broadcast({ type: 'library' });
+}
+
 function announceLibrary(ix: NonNullable<ReturnType<typeof library>>, first: boolean) {
   const daws = [...new Set(ix.sources.map((s) => s.daw))].join(', ');
   broadcast({
@@ -630,8 +662,13 @@ export async function shutdown() {
   await Promise.race([rgbShutdown(), new Promise((r) => setTimeout(r, 1000))]);
 }
 
+const DOWNLOADS_SOURCE = { daw: 'Downloads', label: 'Downloads', root: DOWNLOADS_DIR };
+
 export function startServer(port = PORT) {
+  setFixedSources([DOWNLOADS_SOURCE]);
   initLibrary(STATE_DIR, announceLibrary);
+  // índice salvo de antes dos Downloads (ou pacotes mexidos com o app fechado): só essa fonte
+  if (library()) void refreshSource(DOWNLOADS_SOURCE);
   const server = createServer(handle);
   const wss = new WebSocketServer({ server, path: '/ws', verifyClient: ({ req }: { req: IncomingMessage }) => trusted(req) });
   wss.on('connection', (ws, req) => {

@@ -284,6 +284,20 @@ scripts/     ferramentas de diagnóstico e testes de UI (os _*.mts são temporá
 - `library.ts`: na primeira execução varre pastas de samples de DAWs (Linux/Windows/Mac
   e prefixos Wine/Bottles/Lutris). `sampleset.ts`: instrumentos multi-sample (smpl,
   YIN, correção Theil-Sen). `samples.ts`: decodificação (ffmpeg-static; Ogg-in-WAV do FL).
+- **Downloads** (`downloads.ts`, 29/11/2026): pacotes de sons baixados da internet pelo
+  Claude em `~/MusicLabs/Downloads/<pacote>/` (`DOWNLOADS_DIR`). É uma **fonte fixa** da
+  biblioteca (`setFixedSources` em library.ts, daw "Downloads"; entra em toda varredura e
+  `refreshSource` reindexa só ela depois de baixar/apagar, sem varrer tudo). `downloadToPack`:
+  só http(s), até 150 MB, User-Agent genérico; recusa página HTML; confere decodificando
+  (ffmpeg); formato fora de `AUDIO_EXTS` (webm/desconhecido) vira WAV; `.zip` é aberto com
+  `unzip -j` (áudios de dentro viram sons); pacote com o mesmo nome (sem diferenciar
+  maiúsculas) é reaproveitado; nomes repetidos ganham número; `fontes.json` guarda url,
+  página, autor e licença. Rotas `GET/POST /api/downloads`, `/api/downloads/remove|rename`
+  (avisam `library` + toast). Na interface: item **Downloads** logo depois de Presets no
+  menu de instrumentos (pacotes direto como pastas, sem Bateria/Efeitos/Outros; loops não
+  são filtrados), raiz "Downloads" no navegador (a do sistema virou "Downloads do
+  computador"). `useLib()` (addmenu.ts) recarrega os menus quando a biblioteca muda.
+  Teste: `test/downloads.test.ts` (servidor HTTP local).
 - `render.ts`: render offline com a mesma engine. `flp.ts` (core): import de `.flp`.
 
 ### MCP (`src/mcp/main.ts`)
@@ -310,6 +324,9 @@ acrescentar a ação em `core/` e a ferramenta aqui (não contornar com curl/scr
 - Mixer: mixer_insert, **reset_insert** (o mixer tem posições fixas: "remover" = resetar),
   add/update/remove_effect (insert ou canal), **copy_effects**.
 - Áudios do projeto: **audio_pool** (add, rename, remove, place, edits on/off).
+- Sons da internet: **download_samples** (pack + files [{url direto, name, page, author,
+  license}]), **list_downloads**, **manage_downloads** (remove/rename pacote ou som). A
+  busca na web é feita pelo Claude (preferir CC0/licença livre e o link direto do arquivo).
 - Patterns: **send_to_pattern** (move as notas do canal; sem `to`, pattern novo).
 - Andamento: **detect_bpm** (clipe, item da lista ou arquivo; `apply` muda o BPM e alinha
   o clipe à grade) e **set_tempo** (muda o BPM mantendo a duração dos áudios; = `applyTempo`).

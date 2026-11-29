@@ -8,8 +8,12 @@
 import type { InstrumentType } from '../core/model';
 import { INSTRUMENTS, PRESETS } from '../core/registry';
 import type { MenuItem } from './ui/widgets';
-import { api } from './state';
+import { useEffect, useState } from 'preact/hooks';
+import { api, state, useApp } from './state';
 import { audio } from './audio';
+
+/** Fonte fixa dos pacotes baixados pelo Claude (~/MusicLabs/Downloads/<pacote>). */
+export const DOWNLOADS = 'Downloads';
 
 export interface SampleNode {
   name: string;
@@ -32,16 +36,38 @@ export interface Lib {
 }
 
 let cache: Lib | null = null;
+let cacheVer = -1;
 let pending: Promise<Lib> | null = null;
-/** Biblioteca local (uma vez por sessão; a varredura acontece no servidor). */
+/**
+ * Biblioteca local (a varredura acontece no servidor). Fica em cache até a biblioteca
+ * mudar (aviso "library": varredura nova ou pacote baixado em Downloads).
+ */
 export function loadLib(): Promise<Lib> {
-  if (cache) return Promise.resolve(cache);
-  pending ??= Promise.all([api('GET', '/api/registry'), api('GET', '/api/sampletree').catch(() => [])]).then(
-    ([r, trees]: [Lib, Lib['trees']]) => (cache = { localInstruments: r.localInstruments ?? [], localSamples: r.localSamples ?? [], trees: trees ?? [] }),
-  );
+  const ver = state.libraryVersion;
+  if (cache && cacheVer === ver) return Promise.resolve(cache);
+  if (!pending)
+    pending = Promise.all([api('GET', '/api/registry'), api('GET', '/api/sampletree').catch(() => [])])
+      .then(([r, trees]: [Lib, Lib['trees']]) => {
+        cache = { localInstruments: r.localInstruments ?? [], localSamples: r.localSamples ?? [], trees: trees ?? [] };
+        cacheVer = ver;
+        return cache;
+      })
+      .finally(() => (pending = null));
   return pending;
 }
 export const libNow = () => cache;
+
+/** A biblioteca para os menus, recarregada sozinha quando ela muda. */
+export function useLib(): Lib | null {
+  const s = useApp();
+  const [lib, setLib] = useState<Lib | null>(libNow());
+  useEffect(() => {
+    let live = true;
+    loadLib().then((l) => live && setLib(l));
+    return () => void (live = false);
+  }, [s.libraryVersion]);
+  return lib;
+}
 
 export interface AddHandlers {
   native: (t: InstrumentType) => void;
@@ -81,7 +107,19 @@ export function instrumentMenu(lib: Lib | null, h: AddHandlers): MenuItem[] {
   for (const t of lib.trees) if (!daws.has(t.daw)) daws.set(t.daw, []);
   // os sons de bateria do kit local vêm da instalação do FL Studio
   if (lib.localSamples.length && !daws.has('FL Studio')) daws.set('FL Studio', []);
-  if (daws.size) items.push({ sep: true, label: '' });
+  // Downloads primeiro: os pacotes baixados, cada um uma pasta (sem separar por tipo)
+  const dl = lib.trees.find((t) => t.daw === DOWNLOADS)?.tree;
+  const dlInst = daws.get(DOWNLOADS) ?? [];
+  daws.delete(DOWNLOADS);
+  const dlSub: MenuItem[] = [...instrumentFamilies(dlInst, h), ...(dl ? treeItems(dl, h) : [])];
+  items.push(
+    { sep: true, label: '' },
+    {
+      label: DOWNLOADS,
+      hint: 'Sons baixados da internet pelo Claude, um pacote por pasta (~/MusicLabs/Downloads)',
+      sub: dlSub.length ? dlSub : [{ label: 'Nenhum pacote ainda: peça ao Claude para buscar e baixar sons' }],
+    },
+  );
   for (const [daw, list] of [...daws.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     const sub: MenuItem[] = instrumentFamilies(list, h);
     const tree = lib.trees.find((t) => t.daw === daw)?.tree;

@@ -14,7 +14,7 @@ import { edit, previewEdit, onLive, toast } from '../state';
 import { audio } from '../audio';
 import { Knob, MenuTree, type MenuItem } from './widgets';
 import { askText } from './Dialog';
-import { instrumentMenu, loadLib, libNow, type Lib } from '../addmenu';
+import { instrumentMenu, useLib } from '../addmenu';
 import { samplerParams } from './Browser';
 
 /** Pads acesos agora (tecla do computador, clique ou música tocando). */
@@ -36,13 +36,10 @@ export function PadsPanel({ ch }: { ch: Channel }) {
   const pads = parsePads(ch.params.pads);
   const [sel, setSel] = useState(0);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
-  const [lib, setLib] = useState<Lib | null>(libNow());
+  const lib = useLib();
   const [lit, setLit] = useState<Set<number>>(new Set());
   const flash = useRef(new Map<number, number>());
 
-  useEffect(() => {
-    if (!lib) loadLib().then(setLib);
-  }, []);
   // acende o pad tocado (teclado, clique) por um instante
   useEffect(() => {
     const f = (c: string, i: number) => {

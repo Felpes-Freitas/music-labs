@@ -292,6 +292,44 @@ export async function scanLibrary(sources: LibrarySource[], e: ScanEnv = default
 let index: LibraryIndex | null = null;
 let scanning: Promise<LibraryIndex> | null = null;
 let indexFile = '';
+/** Fontes fixas do próprio app (a pasta Downloads dos pacotes baixados), sempre na biblioteca. */
+let fixedSources: LibrarySource[] = [];
+export function setFixedSources(list: LibrarySource[]) {
+  fixedSources = list;
+}
+
+function saveIndex() {
+  try {
+    mkdirSync(dirname(indexFile), { recursive: true });
+    writeFileSync(indexFile, JSON.stringify(index));
+  } catch {
+    /* sem disco: fica só em memória */
+  }
+}
+
+/**
+ * Varre de novo só uma fonte (ex.: Downloads depois de baixar um pacote), sem refazer a
+ * biblioteca toda. A fonte entra no índice se ainda não estiver. Muda scannedAt (os menus
+ * em cache se refazem).
+ */
+export async function refreshSource(src: LibrarySource): Promise<void> {
+  if (!index) {
+    if (!scanning) await rescanLibrary();
+    else await scanning;
+    return;
+  }
+  const ix = index;
+  let i = ix.sources.findIndex((x) => x.root === src.root);
+  if (i < 0) {
+    ix.sources.push(src);
+    i = ix.sources.length - 1;
+  }
+  const part = await scanLibrary([src]);
+  ix.files = [...ix.files.filter((f) => f.s !== i), ...part.files.map((f) => ({ ...f, s: i }))];
+  ix.instruments = [...ix.instruments.filter((x) => x.s !== i), ...part.instruments.map((x) => ({ ...x, s: i }))];
+  ix.scannedAt = new Date().toISOString();
+  saveIndex();
+}
 
 export function initLibrary(stateDir: string, onDone?: (ix: LibraryIndex, first: boolean) => void) {
   indexFile = join(stateDir, 'library.json');
@@ -306,15 +344,11 @@ export function initLibrary(stateDir: string, onDone?: (ix: LibraryIndex, first:
 
 export function rescanLibrary(first = false, onDone?: (ix: LibraryIndex, first: boolean) => void): Promise<LibraryIndex> {
   if (scanning) return scanning;
-  scanning = scanLibrary(candidateSources())
+  const fixedRoots = new Set(fixedSources.map((f) => f.root));
+  scanning = scanLibrary([...fixedSources, ...candidateSources().filter((c) => !fixedRoots.has(c.root))])
     .then((ix) => {
       index = ix;
-      try {
-        mkdirSync(dirname(indexFile), { recursive: true });
-        writeFileSync(indexFile, JSON.stringify(ix));
-      } catch {
-        /* sem disco: fica só em memória */
-      }
+      saveIndex();
       onDone?.(ix, first);
       return ix;
     })
@@ -382,17 +416,20 @@ export function sampleTree(): { daw: string; tree: SampleNode }[] {
   if (treeCache?.key === ix.scannedAt) return treeCache.out;
   const instDirs = ix.instruments.map((i) => i.path + sep);
   const byDaw = new Map<string, SampleNode>();
+  const fixed = new Set(fixedSources.map((f) => f.root));
   for (const f of ix.files) {
-    if (f.c === 'loop') continue;
-    if (instDirs.some((d) => f.p.startsWith(d))) continue;
     const src = ix.sources[f.s];
     if (!src) continue;
+    // pacotes baixados: tudo o que foi pedido aparece (loops também), pasta por pasta
+    const mine = fixed.has(src.root);
+    if (!mine && f.c === 'loop') continue;
+    if (instDirs.some((d) => f.p.startsWith(d))) continue;
     const rel = relative(src.root, f.p);
     if (rel.startsWith('..')) continue;
     const parts = rel.split(sep);
     if (parts.length < 2) continue; // arquivo solto na raiz: sem pasta para agrupar
     // loops e músicas de demonstração não são sons para tocar no rack
-    if (parts.slice(0, -1).some((d) => /loop|songs?\b|demo/i.test(d))) continue;
+    if (!mine && parts.slice(0, -1).some((d) => /loop|songs?\b|demo/i.test(d))) continue;
     let node: SampleNode = byDaw.get(src.daw) ?? { name: src.daw, dirs: [], files: [] };
     byDaw.set(src.daw, node);
     for (const d of parts.slice(0, -1)) {

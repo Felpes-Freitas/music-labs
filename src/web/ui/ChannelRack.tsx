@@ -8,7 +8,7 @@ import { STEP, patternLength, ticksPerBar, uid, type Channel, type Clip, type No
 import { rem, set } from '../../core/ops';
 import { Knob, Win, dbFmt, panFmt, MenuTree, type MenuItem } from './widgets';
 import * as S from '../../core/studio';
-import { instrumentMenu, loadLib, libNow, type Lib } from '../addmenu';
+import { instrumentMenu, useLib } from '../addmenu';
 import { addSampleChannel, samplerParams } from './Browser';
 import { Icon } from './icons';
 import { askConfirm, askText } from './Dialog';
@@ -71,10 +71,7 @@ export function ChannelRack() {
   const steps = pat ? Math.max(16, Math.round(patternLength(p, pat) / STEP)) : 16;
   const [menu, setMenu] = useState<{ x: number; y: number; ch?: Channel } | null>(null);
   const [adding, setAdding] = useState<HTMLElement | null>(null);
-  const [lib, setLib] = useState<Lib | null>(libNow());
-  useEffect(() => {
-    if ((adding || menu) && !lib) loadLib().then(setLib);
-  }, [adding, menu]);
+  const lib = useLib();
   const lastStep = useRef(-1);
   const flashes = useRef(new Map<string, HTMLElement>());
   // select de patterns: "Todos" mostra todos os instrumentos da música; um pattern, só os dele

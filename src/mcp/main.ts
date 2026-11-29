@@ -223,9 +223,48 @@ tool(
 
 tool(
   'search_samples',
-  'Procura arquivos de áudio (packs do FL Studio instalados, ~/MusicLabs/Samples, ~/Música, Downloads) por palavras no caminho. Use o path num canal sampler.',
+  'Procura arquivos de áudio (bibliotecas das DAWs instaladas, pacotes baixados em Downloads, ~/MusicLabs/Samples, ~/Música) por palavras no caminho. Use o path num canal sampler. Se não achar o som, dá para buscar na web e baixar com download_samples.',
   { query: z.string().describe('ex.: "kick 808", "snare trap", "vocal chop"'), limit: z.number().optional() },
   ({ query, limit }) => api('GET', `/api/search?q=${encodeURIComponent(query)}&limit=${limit ?? 30}`),
+);
+
+tool(
+  'download_samples',
+  'Baixa sons da internet para um pacote em Downloads (~/MusicLabs/Downloads/<pack>/). A pasta Downloads é fixa e aparece na biblioteca como o programa "Downloads" (menu "+ Canal" do rack, "Inserir instrumento" da playlist e navegador de arquivos); cada pacote é uma subpasta, criada se não existir (o mesmo nome reaproveita o pacote). Fluxo: pesquise na web sons de uso livre (prefira CC0/domínio público ou licença que permita uso em música), pegue o LINK DIRETO do arquivo (mp3/wav/ogg/flac/aiff/m4a/opus/webm ou .zip com áudios — não a página) e passe aqui com página/autor/licença para os créditos (ficam em fontes.json do pacote). Cada arquivo é conferido decodificando; páginas HTML e não-áudio são recusados. Depois use o path devolvido num canal sampler (add_channel) ou num pad.',
+  {
+    pack: z.string().describe('nome do pacote, ex.: "Aplausos"'),
+    files: z
+      .array(
+        z.object({
+          url: z.string().describe('link direto do arquivo de áudio (ou .zip)'),
+          name: z.string().optional().describe('nome do arquivo sem extensão (padrão: o da URL)'),
+          page: z.string().optional().describe('página do som (créditos)'),
+          author: z.string().optional(),
+          license: z.string().optional().describe('ex.: "CC0", "CC BY 4.0", "Pixabay Content License"'),
+        }),
+      )
+      .min(1),
+  },
+  (a) => api('POST', '/api/downloads', a),
+);
+
+tool(
+  'list_downloads',
+  'Pacotes da pasta Downloads (~/MusicLabs/Downloads) com os sons de cada um (path, tamanho e créditos: url, página, autor, licença).',
+  {},
+  () => api('GET', '/api/downloads'),
+);
+
+tool(
+  'manage_downloads',
+  'Organiza os pacotes de Downloads: remove (apaga um som do pacote, ou o pacote inteiro sem "file" — apaga do disco) ou rename (renomeia o pacote, ou um som dele com "file").',
+  {
+    action: z.enum(['remove', 'rename']),
+    pack: z.string(),
+    file: z.string().optional().describe('nome do som (com ou sem extensão)'),
+    to: z.string().optional().describe('rename: nome novo'),
+  },
+  ({ action, ...a }) => api('POST', `/api/downloads/${action}`, a),
 );
 
 tool(
