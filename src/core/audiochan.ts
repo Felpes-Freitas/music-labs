@@ -1,10 +1,11 @@
 // Áudios como canais do rack (como no FL Studio): cada áudio do projeto tem um canal do
 // tipo "audio" com volume, pan, insert do mixer e efeitos; os clipes de áudio da playlist
-// tocam por esse canal. Um áudio novo ganha também um pattern com o nome dele, que serve
-// de grupo no rack (o filtro "só deste pattern" mostra o canal).
+// tocam por esse canal. Áudios não ganham pattern: o rack os mostra pelo filtro de tipo
+// (Tudo / Instrumentos / Áudios / Automações). Os patterns-grupo de versões antigas (um
+// pattern vazio por áudio, que enchia a lista de lixo) são apagados aqui.
 //
 // completeOps olha o projeto depois de uma edição e devolve o que falta para ele ficar
-// coerente: canais dos áudios novos, o pattern-grupo, o insert do mixer e as tracks que
+// coerente: canais dos áudios novos, o insert do mixer e as tracks que
 // os clipes usam (a playlist mostra tracks infinitas; só as usadas existem no projeto).
 // Roda em toda edição (interface e servidor) e ao abrir projetos antigos.
 
@@ -53,6 +54,18 @@ export function completeOps(p: Project): Op[] {
     for (const pt of p.patterns) if (pt.channels?.length === 1 && pt.channels[0] === ch.id && !Object.values(pt.notes).some((n) => n.length)) ops.push(rem(['patterns', pt.id]));
     if (ch.insert > 0 && p.mixer[ch.insert]?.name === ch.name && !p.channels.some((o) => o.id !== ch.id && o.insert === ch.insert)) ops.push(set(['mixer', ch.insert, 'name'], `Insert ${ch.insert}`));
   }
+  // patterns-grupo de áudio de versões antigas: sem notas, sem clipe na playlist, sem tamanho
+  // e só com canais de áudio (ou já apagados) no grupo. Patterns do usuário não têm o campo
+  // channels, ou têm canais de instrumento com notas.
+  const isGroup = (pt: Pattern) =>
+    Array.isArray(pt.channels) &&
+    !pt.length &&
+    !Object.values(pt.notes).some((n) => n.length) &&
+    pt.channels.every((id) => !p.channels.some((c) => c.id === id && c.type !== 'audio')) &&
+    !p.clips.some((c) => c.patternId === pt.id);
+  const groups = p.patterns.filter(isGroup);
+  // nunca deixa o projeto sem pattern nenhum
+  for (const pt of groups.length === p.patterns.length ? groups.slice(1) : groups) ops.push(rem(['patterns', pt.id]));
   // gravações antigas do amp guardavam os pedais sem id: a engine (reamp em tempo real) e a
   // automação acham cada pedal pelo id, e sem ele todos viravam um só (som estourando)
   for (const ch of p.channels) {
@@ -96,8 +109,6 @@ export function completeOps(p: Project): Op[] {
     }
     const ch: Channel = { id, name, color: color(n++), type: 'audio', params: { sample: path }, volume: 0.78, pan: 0, pitch: 0, mute: false, insert, effects: [] };
     ops.push(ins(['channels'], ch));
-    const pat: Pattern = { id: uid('p'), name, color: ch.color, length: 0, notes: {}, channels: [id] };
-    ops.push(ins(['patterns'], pat));
     byPath.set(path, id);
     return id;
   };
@@ -117,7 +128,7 @@ export function completeOps(p: Project): Op[] {
 }
 
 /**
- * Ops de um canal de áudio novo (com o pattern-grupo e um insert livre com o nome dele).
+ * Ops de um canal de áudio novo (com um insert livre com o nome dele).
  * Usado pela gravação, que põe todos os takes de uma vez no mesmo canal.
  */
 export function newAudioChannel(p: Project, name: string, sample: string, extra: Partial<Channel> = {}): { id: string; ops: Op[] } {
@@ -128,7 +139,6 @@ export function newAudioChannel(p: Project, name: string, sample: string, extra:
   if (insert > 0) ops.push(set(['mixer', insert, 'name'], name));
   const ch: Channel = { id, name, color: color(p.channels.length), type: 'audio', params: { sample }, volume: 0.78, pan: 0, pitch: 0, mute: false, insert, effects: [], ...extra };
   ops.push(ins(['channels'], ch));
-  ops.push(ins(['patterns'], { id: uid('p'), name, color: ch.color, length: 0, notes: {}, channels: [id] } satisfies Pattern));
   return { id, ops };
 }
 

@@ -733,6 +733,7 @@ export function applyTempo(p: Project, a: { bpm: number; clip?: string; firstBea
  */
 export function moveChannelToPattern(p: Project, a: { channel: string; from: string; to?: string; newName?: string }): ActionResult {
   const ch = channelRef(p, a.channel);
+  if (ch.type === 'audio') throw new Error(`${ch.name} é um canal de áudio: áudios não ficam em patterns (o rack os mostra no filtro "Áudios")`);
   const from = patternRef(p, a.from);
   const ops: Op[] = [];
   let to: Pattern;

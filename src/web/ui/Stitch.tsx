@@ -419,7 +419,7 @@ export function StitchWindow() {
   };
   const save = async () => {
     try {
-      if (await saveResult()) toast('Resultado salvo na lista de áudios');
+      if (await saveResult()) toast('Resultado salvo nos áudios do projeto (rack)');
     } catch (e) {
       toast(`Erro ao salvar: ${(e as Error).message}`);
     }
@@ -505,10 +505,10 @@ export function StitchWindow() {
             Recomeçar
           </button>
           <span class="tool-grow" />
-          <button disabled={!final} onClick={save} data-hint="Guarda o resultado na lista de áudios do projeto">
-            <Icon name="save" size={13} /> Salvar na lista
+          <button disabled={!final} onClick={save} data-hint="Guarda o resultado nos áudios do projeto (aparece no rack)">
+            <Icon name="save" size={13} /> Salvar no projeto
           </button>
-          <button class="tool-main" disabled={!final} onClick={send} data-hint="Guarda o resultado na lista e coloca na playlist">
+          <button class="tool-main" disabled={!final} onClick={send} data-hint="Guarda o resultado no projeto e coloca na playlist">
             <Icon name="playlist" size={13} /> Enviar para a playlist
           </button>
           <button class={`gear-btn ${gear ? 'on' : ''}`} disabled={!ids.length} onClick={() => setGear(!gear)} data-hint="Configurações dos áudios: volume, pan, insert do mixer e efeitos (o mesmo canal do rack)">
@@ -573,7 +573,7 @@ export function StitchWindow() {
                             )}
                           </small>
                         </div>
-                        <button class="pedal-x" data-hint="Tirar este áudio do Stitcher (continua na lista do projeto)" onClick={() => remove(id)}>
+                        <button class="pedal-x" data-hint="Tirar este áudio do Stitcher (continua no projeto)" onClick={() => remove(id)}>
                           <Icon name="close" size={10} />
                         </button>
                       </div>
@@ -619,7 +619,7 @@ function FromProject(p: { onClose: () => void }) {
   const [pick, setPick] = useState<string[]>([]);
   // itens da lista + arquivos de clipes da playlist que ainda não estão na lista
   const opts: { key: string; name: string; sub: string; pool?: string; path?: string }[] = [];
-  for (const a of poolItems()) if (!ids.includes(a.id)) opts.push({ key: a.id, name: a.name, sub: 'lista de áudios', pool: a.id });
+  for (const a of poolItems()) if (!ids.includes(a.id)) opts.push({ key: a.id, name: a.name, sub: 'áudio do projeto', pool: a.id });
   const seen = new Set(poolItems().flatMap((a) => [a.path, a.original]));
   for (const c of audioClips(state.project))
     if (c.sample && !seen.has(c.sample)) {

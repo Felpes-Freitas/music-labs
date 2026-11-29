@@ -242,7 +242,7 @@ function AudioChannelWin() {
             </button>
             <button
               onClick={async () => {
-                if (await askConfirm({ title: `Excluir ${ch.name}?`, message: 'O canal, os clipes deste áudio na playlist e o item da lista de áudios serão removidos.', ok: 'Excluir', danger: true })) {
+                if (await askConfirm({ title: `Excluir ${ch.name}?`, message: 'O canal e os clipes deste áudio na playlist serão removidos (o arquivo continua no disco).', ok: 'Excluir', danger: true })) {
                   act(A.removeChannel, { channel: ch.id });
                   selectChannel(state.project.channels[0]?.id ?? '');
                 }

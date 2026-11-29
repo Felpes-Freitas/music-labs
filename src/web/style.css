@@ -867,3 +867,9 @@ option, optgroup { background-color: var(--pop); color: var(--text); }
 .tb-wins .wbtn { color: var(--dim); }
 .tb-wins .wbtn:hover:not(:disabled) { color: var(--text); }
 .tb-wins .wbtn.on { color: var(--acc); }
+/* rack: linhas de automação (sem pan/volume/insert) */
+.auto-gap { width: 86px; flex-shrink: 0; }
+.auto-name { display: inline-flex; align-items: center; gap: 5px; border-left-color: var(--acc2); color: var(--text2); }
+.auto-strip { background: color-mix(in srgb, var(--acc2) 12%, var(--well)); }
+.auto-strip-curve { flex: 1; height: 20px; overflow: visible; }
+.auto-strip-curve path { fill: none; stroke: var(--acc2); stroke-width: 1.5; opacity: 0.85; }

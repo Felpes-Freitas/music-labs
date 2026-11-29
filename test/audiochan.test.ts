@@ -1,16 +1,16 @@
-// Áudios como canais do rack: canal criado sozinho (com insert e pattern-grupo), clipes do
+// Áudios como canais do rack: canal criado sozinho (com insert, sem pattern), clipes do
 // mesmo arquivo no mesmo canal, tracks criadas conforme o uso e o som passando pelo canal.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Engine, BLOCK } from '../src/core/engine.ts';
 import { emptyProject, PPQ, type Project } from '../src/core/model.ts';
 import { applyOps, ins, set } from '../src/core/ops.ts';
-import { completeOps, channelInPattern } from '../src/core/audiochan.ts';
+import { completeOps } from '../src/core/audiochan.ts';
 
 const settle = (p: Project) => applyOps(p, completeOps(p));
 const clip = (id: string, sample: string, track = 0, pos = 0) => ({ id, kind: 'audio', track, pos, len: PPQ * 8, patternId: '', offset: 0, sample, startSec: 0 });
 
-test('clipe de áudio novo ganha canal de áudio, insert com o nome e pattern-grupo', () => {
+test('clipe de áudio novo ganha canal de áudio e insert com o nome (sem pattern)', () => {
   let p = emptyProject();
   p.tracks = [];
   p = applyOps(p, [ins(['audios'], { id: 'au1', name: 'Guitarra base', path: '/g.wav', original: '/g.wav' }), ins(['clips'], clip('k1', '/g.wav', 20))]);
@@ -21,8 +21,7 @@ test('clipe de áudio novo ganha canal de áudio, insert com o nome e pattern-gr
   assert.equal(p.audios![0].channel, ch.id);
   assert.ok(ch.insert > 0, 'vai para um insert livre');
   assert.equal(p.mixer[ch.insert].name, 'Guitarra base');
-  const pat = p.patterns.find((x) => x.name === 'Guitarra base')!;
-  assert.ok(channelInPattern(pat, ch.id), 'pattern-grupo com o canal');
+  assert.equal(p.patterns.length, 1, 'áudio não cria pattern (não enche a lista de lixo)');
   assert.equal(p.tracks.length, 21, 'tracks até a usada (a playlist mostra infinitas)');
   assert.equal(completeOps(p).length, 0, 'estável: nada mais a completar');
   // outro clipe do mesmo arquivo usa o mesmo canal
@@ -67,4 +66,18 @@ test('o clipe toca pelo canal: volume e mute do canal valem', () => {
   const half = render(applyOps(p, [set(['channels', ch.id, 'volume'], ch.volume / 2)]));
   assert.ok(Math.abs(half / on - 0.5) < 0.05, `metade do volume: ${half / on}`);
   assert.ok(render(applyOps(p, [set(['channels', ch.id, 'mute'], true)])) < 1e-4, 'mute cala');
+});
+
+test('patterns-grupo de áudio de versões antigas saem; os do usuário ficam', () => {
+  let p = emptyProject();
+  p = settle(applyOps(p, [ins(['clips'], clip('k1', '/g.wav'))]));
+  const ch = p.channels.find((c) => c.type === 'audio')!;
+  p = applyOps(p, [
+    ins(['patterns'], { id: 'grp', name: 'g', color: '#fff', length: 0, notes: {}, channels: [ch.id] }),
+    ins(['patterns'], { id: 'orf', name: 'apagado', color: '#fff', length: 0, notes: {}, channels: [] }),
+    ins(['patterns'], { id: 'meu', name: 'Refrão', color: '#fff', length: 0, notes: {} }),
+  ]);
+  p = settle(p);
+  assert.deepEqual(p.patterns.map((x) => x.id).slice(1), ['meu']);
+  assert.equal(completeOps(p).length, 0);
 });

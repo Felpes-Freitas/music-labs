@@ -1,6 +1,6 @@
 import { createAutomation, BPM_TARGET } from '../autos';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { toggleLoop, toggleMetronome, toggleCountIn } from '../state';
+import { toggleLoop, toggleMetronome, toggleCountIn, toggleFollow } from '../state';
 import { midiRecording } from '../midirec';
 import { tapBpm, TAP_RESET_MS } from '../../core/tempo';
 import { useApp, useHint, state, play, stop, toggleRecord, setMode, selectPattern, act, edit, previewEdit, undo, redo, openWindow, api, toast, onLive, emit, type WindowId } from '../state';
@@ -9,7 +9,7 @@ import * as A from '../../core/actions';
 import { INSTRUMENTS, PRESETS } from '../../core/registry';
 import { PPQ, PROJECT_EXT, STEP, ticksPerBar, type InstrumentType } from '../../core/model';
 import { set } from '../../core/ops';
-import { Knob, IconBtn, dbFmt, ContextMenu } from './widgets';
+import { Knob, IconBtn, dbFmt, ContextMenu, endlessDrag } from './widgets';
 import { Icon } from './icons';
 import { askConfirm, askText } from './Dialog';
 import { openSettings } from './Settings';
@@ -164,7 +164,7 @@ function menus(): Record<string, Item[] | (() => void)> {
     Opções: [
       { label: 'Configurações…', key: 'Ctrl+,', run: () => openSettings('aparencia') },
       { sep: true, label: '' },
-      { label: 'Seguir a reprodução', on: s.followPlay, run: () => ((state.followPlay = !state.followPlay), emit()) },
+      { label: 'Seguir a reprodução', on: s.followPlay, run: () => toggleFollow() },
       { label: 'Ligar o áudio', run: () => audio.start().then(() => toast('Áudio ligado')) },
       { label: 'Pânico (cortar todas as notas)', run: () => audio.post({ type: 'panic' }) },
       { sep: true, label: '' },
@@ -450,22 +450,17 @@ function BpmControl() {
   useEffect(() => onLive((st) => setLive(st.playing && st.bpm !== undefined && Math.abs(st.bpm - state.project.bpm) > 0.005 ? st.bpm : null)), []);
   const onDown = (e: PointerEvent) => {
     if (e.button !== 0) return;
-    const el = e.currentTarget as HTMLElement;
-    el.setPointerCapture(e.pointerId);
-    const y0 = e.clientY, b0 = s.project.bpm;
-    let last = b0;
-    const move = (ev: PointerEvent) => {
-      const step = ev.shiftKey ? 0.01 : 0.25;
-      last = Math.max(20, Math.min(400, Math.round((b0 + (y0 - ev.clientY) * step) * 100) / 100));
-      previewEdit([set(['bpm'], last)]);
-    };
-    const up = () => {
-      el.removeEventListener('pointermove', move as any);
-      el.removeEventListener('pointerup', up);
-      if (last !== b0) edit([set(['bpm'], last)]);
-    };
-    el.addEventListener('pointermove', move as any);
-    el.addEventListener('pointerup', up);
+    const b0 = s.project.bpm;
+    let cur = b0, last = b0;
+    endlessDrag(
+      e,
+      (dy, ev) => {
+        cur = Math.max(20, Math.min(400, cur + dy * (ev.shiftKey ? 0.01 : 0.25)));
+        last = Math.round(cur * 100) / 100;
+        previewEdit([set(['bpm'], last)]);
+      },
+      () => void (last !== b0 && edit([set(['bpm'], last)])),
+    );
   };
   const bpm = s.project.bpm;
   return (

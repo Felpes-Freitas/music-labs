@@ -731,7 +731,7 @@ tool(
 
 tool(
   'send_to_pattern',
-  'Manda um canal para outro pattern: as notas dele saem do pattern "from" e vão para "to" (somadas às de lá), e o canal passa a aparecer no rack quando o filtro "só deste pattern" está ligado. Sem "to", cria um pattern novo (newName ou o nome do canal).',
+  'Manda um canal para outro pattern: as notas dele saem do pattern "from" e vão para "to" (somadas às de lá), e o canal passa a aparecer no rack quando o pattern "to" está escolhido no select de cima (em vez de "Todos"). Só para instrumentos: canais de áudio não ficam em patterns (o rack os mostra no filtro "Áudios"). Sem "to", cria um pattern novo (newName ou o nome do canal).',
   { channel: z.string(), from: z.string(), to: z.string().optional(), newName: z.string().optional() },
   (a) => api('POST', '/api/actions', { actions: [{ name: 'moveChannelToPattern', args: a }], label: 'Canal para outro pattern' }),
 );

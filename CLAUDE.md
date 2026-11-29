@@ -151,13 +151,22 @@ scripts/     ferramentas de diagnóstico e testes de UI (os _*.mts são temporá
   direto para `clip.insert`.
 - `completeOps(p)` devolve o que falta depois de qualquer edição: canal de áudio para item
   da lista (`AudioItem.channel`) ou clipe sem canal (mesmo arquivo = mesmo canal; insert
-  livre com o nome do áudio; `clip.insert` antigo vira o insert do canal), o pattern-grupo
-  (`Pattern.channels = [canal]`) e as tracks até a maior usada. Roda em `edit()` (web),
+  livre com o nome do áudio; `clip.insert` antigo vira o insert do canal) e as tracks até a
+  maior usada. **Áudio não cria pattern** (29/11/2026: o pattern-grupo por áudio enchia a
+  lista de lixo); patterns-grupo antigos (com `channels`, sem notas, sem tamanho, sem clipe e
+  só com canais de áudio/apagados) são apagados por ele. `moveChannelToPattern` recusa canal
+  de áudio. Roda em `edit()` (web),
   `Store.apply` (manda o que completou a todos com origin "server") e `Store.load`.
 - `removeChannel` de um canal de áudio leva junto os clipes e o item da lista.
-- Rack: filtro "só este pattern" (`channelInPattern` = tem notas ou está em
-  `pattern.channels`; canais sem pattern nenhum aparecem sempre); `moveChannelToPattern`
-  (studio.ts; MCP `send_to_pattern`).
+- Rack: dois selects em cima. **Pattern**: "Todos" (todos os instrumentos; pref
+  `rack.onlyPattern` false) ou um pattern (só os instrumentos dele: `channelInPattern` = tem
+  notas ou está em `pattern.channels`; canais sem pattern nenhum aparecem sempre) — os steps
+  sempre editam o pattern do título. **Tipo** (pref `rack.kind`): Tudo / Instrumentos /
+  Áudios / Automações. O filtro de pattern vale só para instrumentos. Automações são linhas
+  virtuais (`autoRows`: clipes `auto` agrupados pelo `target.path`; LED muta todos, clique
+  abre na Central, menu abre cada clipe ou exclui todos). Canal de áudio: clique = pincel
+  da playlist (`audioBrush`), arrastável para a playlist, menu com pintar/enviar/edições
+  on-off/Melodify/Stitcher/excluir. `moveChannelToPattern` (studio.ts; MCP `send_to_pattern`).
 - Tracks infinitas: projeto novo sem tracks; a playlist desenha linhas virtuais
   (`trackInfo`/`trackOps` em Playlist.tsx criam até a track usada); `updateTrack` cria.
 - `ChannelMix.tsx` (volume, pan, mute, insert, efeitos) aparece no canal de áudio
@@ -334,6 +343,8 @@ Z…/ e Q…] teclado musical (`pianokeys.ts`, inclui , . ; / e [ = ]; o L segue
   régua ou **Alt+clique num clipe** (só isso; pintar ou clicar não seleciona área; com o
   "Alt+arrastar janelas" ligado, a playlist fica de fora). **Clipes selecionados**
   (`picked`, contorno claro): clique seleciona um, Ctrl alterna, Shift soma, Ctrl+A tudo;
+  **Ctrl+arrastar no vazio** = retângulo de seleção na cor de destaque (drag `box`, desenhado
+  no overlay; pega o que encosta; Ctrl+Shift soma ao que já estava);
   arrastar um move o grupo; puxar a borda de um redimensiona o grupo (`trimStart` na
   esquerda; automação não tem começo móvel); Ctrl+C/Ctrl+X/Ctrl+V (cola onde o mouse está,
   ou logo depois do original), Ctrl+B duplica à frente; Ctrl+Shift+arrastar duplica;
@@ -357,8 +368,9 @@ Z…/ e Q…] teclado musical (`pianokeys.ts`, inclui , . ; / e [ = ]; o L segue
   `state.selTrack`: a gravação do amp e o "Enviar para a playlist" caem nessa track (ou na
   livre logo abaixo) no começo da área; `selTrack` some quando a área muda. Com área
   selecionada, arrastar apagando (botão direito ou borracha) só apaga dentro dela. Arrastar um clipe de áudio para o Stitcher/Melodify envia para lá.
-- **Lista ao lado da playlist** (`Picker.tsx`): Patterns + **Áudios** (lista do projeto; gravações do amp/microfone entram como "Guitarra N"/"Gravação N" via `addRecordingToPool`),
-  largura ajustável arrastando a borda.
+- **Lista ao lado da playlist** (`Picker.tsx`): só **Patterns** (a lista de áudios saiu em
+  29/11/2026 — áudios ficam no rack, filtro Áudios; `project.audios` continua existindo no
+  modelo), largura ajustável arrastando a borda.
 - **Transporte** (`Toolbar.tsx`): PAT/SONG, play, stop, **REC geral** (grava notas ao vivo
   e automações de knobs — `midirec.ts`; com loop cada volta vira um pattern novo em
   outra track), toggles **loop / metrônomo / contagem (321)**, BPM, posição, master, swing.
@@ -390,6 +402,13 @@ Z…/ e Q…] teclado musical (`pianokeys.ts`, inclui , . ; / e [ = ]; o L segue
   esvazia o que está pendente antes de qualquer outra mensagem. No worklet,
   `applyOps(..., owned=true)` não clona de novo (já veio por postMessage) — clonar listas
   grandes de pontos na thread de áudio travava o som (84 ms → 0,3 ms por edição).
+- **Arraste sem fim** (`endlessDrag` em widgets.tsx, knobs e BPM): depois de 3 px pede
+  Pointer Lock (cursor some, movimento sem limite de tela) e soma `movementY` aos poucos;
+  clique parado não trava (duplo clique funciona). No Electron a permissão `pointerLock` é
+  liberada em `setPermissionRequestHandler` (main.cjs).
+- **Seguir a agulha** (`state.followPlay`, pref `tr.follow`, **desligado por padrão**):
+  `toggleFollow()` (precisa `emit()` para o botão re-renderizar; antes só repintava o canvas
+  e o botão ficava sempre aceso).
 - **Knobs** (`Knob` em `widgets.tsx`): `auto={{path,label}}` habilita "Criar automação…"
   (botão direito, abre a Central) e a gravação de automação; durante o REC o knob mexido fica
   vermelho com "● AUTO"; knob com automação na música ganha um ponto.
@@ -532,7 +551,9 @@ Z…/ e Q…] teclado musical (`pianokeys.ts`, inclui , . ; / e [ = ]; o L segue
   Aparência → **Dicas em balão** (`prefs.tooltips` em theme.ts), o `HintTooltip`
   (Toolbar.tsx, montado em main.tsx): balão acima do mouse depois de 750 ms parado,
   some ao clicar/rolar. Sobre a playlist (`.pl-canvas`, onde o mouse fica quase sempre) a
-  dica fica parada no canto inferior direito (`.hint-corner`), sem seguir o mouse. No modo
+  dica fica parada no canto inferior direito (`.hint-corner`), sem seguir o mouse. A dica é
+  recalculada também no `pointermove` fora de canvas (depois de um arraste com captura o
+  `pointerover` não vinha e a dica grande do canvas virava balão fora dele). No modo
   balão a barra fica: transporte + master/swing/visualizador no centro (mesma ordem),
   pattern/desfazer/salvar à direita (`.toolbar.tips .tb-side`).
 - Arquivo → Abrir (Ctrl+O) e Salvar como usam o explorador de arquivos do sistema no app

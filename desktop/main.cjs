@@ -97,9 +97,9 @@ function createWindow() {
     if (/^https?:/.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
-  // microfone (gravação) e MIDI só para o próprio app
+  // microfone (gravação), MIDI e trava do ponteiro (arraste sem fim dos knobs) só para o próprio app
   win.webContents.session.setPermissionRequestHandler((wc, permission, cb) => {
-    cb(['media', 'midi', 'midiSysex'].includes(permission) && wc.getURL().startsWith(URL));
+    cb(['media', 'midi', 'midiSysex', 'pointerLock'].includes(permission) && wc.getURL().startsWith(URL));
   });
   win.webContents.on('will-navigate', (e, url) => {
     if (!url.startsWith(URL)) e.preventDefault();

@@ -46,6 +46,27 @@
     e definir o BPM de origem do áudio, em vez de redimensionar os clipes;
   - automação de BPM: o stretch teria de seguir a curva ao longo do clipe.
 
+- **Tonalidade geral da música (knob de tom do master).** O contrário do item acima: um
+  knob na barra de cima, ao lado do volume master (no FL Studio é o "master pitch" da
+  barra principal), que muda o tom da música inteira **sem mudar o BPM** de nada.
+  (Anotado em 29/11/2026.)
+  - Instrumentos virtuais (sintetizadores, samplers, Soundpad): **não** fazer pitch
+    shifting. Transpor as notas na hora de tocar (a engine soma os semitons à `key` de cada
+    nota em `collect()`), sem mexer no que está gravado nos patterns. O sampler passa a usar
+    as amostras da outra região (multi-sample) e o sintetizador só toca outras teclas, então
+    a qualidade do som se mantém. A nota raiz de cada instrumento (ex. C4, a que já existe
+    nas configurações do instrumento: `pitch`/`root`) continua sendo a referência: o knob
+    soma um deslocamento por cima dela.
+  - Gravações e clipes de áudio (o que não é virtual): aí sim pitch shifting sem mudar a
+    duração (`psola.ts`/`PitchShifter`, ou pré-renderizar em segundo plano como no reamp,
+    tocando o original enquanto refaz). Ideal guardar só o deslocamento e sempre processar
+    a partir do arquivo original.
+  - Guardar no projeto (`Project.transpose`, em semitons, talvez com cents), salvar,
+    desfazer, automatizável (como o BPM) e no MCP (`set_project`/ação própria).
+  - Bateria e efeitos sonoros talvez não devam transpor: opção por canal "ignorar o tom
+    geral" (ligada por padrão no Soundpad/percussão?). A decidir.
+  - O tom detectado/escolhido (`project.key`, `KeyPicker`) acompanha o knob.
+
 - **Menu da barra de título recolhido (ideia, a avaliar).** Deixar só "Arquivo" no canto
   superior esquerdo, com uma setinha indicando que expande; ao passar o mouse em cima,
   abre a lista com Arquivo, Editar, Adicionar, Patterns, Exibir, Aparência, Opções,

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { useApp, state, edit, toast, previewEdit, onLive, selectPattern, setBrush, openWindow, setMode, act, setHint, setSelection, setLivePeaksHandler, selectChannel } from '../state';
+import { useApp, state, edit, toast, previewEdit, onLive, selectPattern, setBrush, openWindow, setMode, act, setHint, setSelection, setLivePeaksHandler, selectChannel, toggleFollow } from '../state';
 import { SelectionMenu } from './SelectionMenu';
 import { audio } from '../audio';
 import { PPQ, patternLength, songLength, ticksPerBar, uid, color, isPatternClip, type Clip, type AutoTarget, type Project, type Track } from '../../core/model';
@@ -54,6 +54,8 @@ type Drag =
   | { kind: 'erase' }
   | { kind: 'seek' }
   | { kind: 'sel'; t0: number; x0: number; moved: boolean }
+  /** Ctrl+arrastar no vazio: retângulo de seleção (como no explorador de arquivos); base = o que já estava (Shift soma). */
+  | { kind: 'box'; x0: number; y0: number; x1: number; y1: number; base: Set<string> }
   /** Pintando com o pincel (pattern ou áudio): cada espaço vazio por onde o mouse passa ganha uma cópia. */
   | { kind: 'paint'; len: number; make: (track: number, pos: number) => Clip; placed: Clip[]; fr: Map<number, { lo: number; hi: number }> };
 
@@ -68,6 +70,8 @@ export function Playlist() {
   /** Clipes selecionados (Ctrl/Shift+clique soma); arrastar um deles move todos. */
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const pickedRef = useRef(picked);
+  /** Retângulo de seleção em andamento (coordenadas do canvas), desenhado na sobreposição. */
+  const boxRef = useRef<null | { x0: number; y0: number; x1: number; y1: number }>(null);
   /** Onde o mouse está na grade (Ctrl+V cola ali). */
   const hover = useRef<{ tick: number; track: number } | null>(null);
   /** Último ponto posto num clipe de automação (o duplo clique desfaz ele). */
@@ -341,6 +345,19 @@ export function Playlist() {
     [s.version, s.sel, picked, snapMode],
     (ctx, w, h) => {
       drawRecording(ctx, w, h);
+      const bx = boxRef.current;
+      if (bx) {
+        const x = Math.min(bx.x0, bx.x1), y = Math.min(bx.y0, bx.y1);
+        const bw = Math.abs(bx.x1 - bx.x0), bh = Math.abs(bx.y1 - bx.y0);
+        ctx.fillStyle = accent();
+        ctx.globalAlpha = 0.18;
+        ctx.fillRect(x, y, bw, bh);
+        ctx.globalAlpha = 0.9;
+        ctx.strokeStyle = accent();
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x + 0.5, y + 0.5, bw, bh);
+        ctx.globalAlpha = 1;
+      }
       if (playTick.current < 0) return;
       const v = view.current;
       const x = HEADW + (playTick.current - v.scrollX) * v.zx;
@@ -597,6 +614,13 @@ export function Playlist() {
       drag.current = { kind: 'move', id: h.c.id, x0: x, y0: y, orig: { ...h.c }, dup: false, group, only: !e.ctrlKey && !e.shiftKey && cur.has(h.c.id) && cur.size > 1 };
       return;
     }
+    // Ctrl+arrastar no vazio: retângulo de seleção (Ctrl+Shift soma ao que já estava)
+    if (e.ctrlKey && tool === 'draw') {
+      const base = e.shiftKey ? new Set(pickedRef.current) : new Set<string>();
+      if (!e.shiftKey && pickedRef.current.size) setPicked(base);
+      drag.current = { kind: 'box', x0: x, y0: y, x1: x, y1: y, base };
+      return;
+    }
     if (pickedRef.current.size) setPicked(new Set());
     // espaço vazio: pinta com o pincel (o pattern selecionado ou o último áudio escolhido)
     const track = trackAt(y);
@@ -714,6 +738,19 @@ export function Playlist() {
       const tr = trackAt(y);
       if (tr >= 0) paintAt(d, tr, Math.max(0, tickAt(x)));
     }
+    else if (d.kind === 'box') {
+      d.x1 = Math.max(HEADW, x);
+      d.y1 = Math.max(RULER, y);
+      boxRef.current = { x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1 };
+      // tudo o que encosta no retângulo entra
+      const t0 = tickAt(Math.min(d.x0, d.x1)), t1 = tickAt(Math.max(d.x0, d.x1));
+      const r0 = (Math.min(d.y0, d.y1) - RULER + v.scrollY) / v.rowH, r1 = (Math.max(d.y0, d.y1) - RULER + v.scrollY) / v.rowH;
+      const next = new Set(d.base);
+      for (const c of state.project.clips) if (c.pos < t1 && c.pos + c.len > t0 && c.track + 1 > r0 && c.track < r1) next.add(c.id);
+      const cur = pickedRef.current;
+      if (next.size !== cur.size || [...next].some((id) => !cur.has(id))) setPicked(next);
+      paintOverlay();
+    }
     else if (d.kind === 'sel') {
       if (!d.moved && Math.abs(x - d.x0) < 4) return;
       d.moved = true;
@@ -726,6 +763,11 @@ export function Playlist() {
     const d = drag.current;
     drag.current = null;
     if (!d) return;
+    if (d.kind === 'box') {
+      boxRef.current = null;
+      paintOverlay();
+      return;
+    }
     document.querySelectorAll('.tool.dropping').forEach((el) => el.classList.remove('dropping'));
     // soltou um áudio dentro do Stitcher ou do Melodify: o clipe volta ao lugar e vai para a ferramenta
     if (d.kind === 'move' && !d.dup && d.orig.kind === 'audio' && e) {
@@ -812,7 +854,7 @@ export function Playlist() {
               setSnapMode(n);
               setPref('pl.snap', n);
             }} />
-            <IconBtn icon="follow" on={s.followPlay} hint="Seguir a reprodução" onClick={() => ((state.followPlay = !state.followPlay), paint())} />
+            <IconBtn icon="follow" on={s.followPlay} hint="Seguir a reprodução" onClick={() => toggleFollow()} />
           </span>
         </span>
       }
@@ -879,7 +921,7 @@ export function Playlist() {
             const pk = await loadPeaks(path);
             act(A.addAudioClip, { sample: path, bar: 1, beat: tick / PPQ, track: track + 1, lengthSec: pk.duration });
           }}
-          data-hint="Solte um áudio do navegador para criar um clipe · Régua: posicionar (Shift ou direito: loop) · Shift+arrastar clip: duplicar · duplo clique no clip: abrir no rack · Ctrl+roda: zoom · Alt+roda: altura"
+          data-hint="Clique pinta · Ctrl+arrastar seleciona clipes · duplo clique abre · Ctrl+roda: zoom"
         />
       </div>
     </Win>

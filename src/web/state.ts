@@ -82,7 +82,8 @@ export const state = {
   version: 0,
   /** Muda quando a biblioteca de samples é (re)varrida. */
   libraryVersion: 0,
-  followPlay: true,
+  /** Agulha seguida pela tela da playlist/piano roll (desligado por padrão). */
+  followPlay: getPref('tr.follow', false),
   windows: defaultLayout(),
   /** Área selecionada na playlist (ticks): o play começa nela e o loop fica nela. */
   sel: null as null | { start: number; end: number },
@@ -498,6 +499,11 @@ export function toggleMetronome() {
   audio.transport({ metronome: state.metronome });
   emit();
 }
+export function toggleFollow(on = !state.followPlay) {
+  state.followPlay = on;
+  setPref('tr.follow', on);
+  emit();
+}
 export function toggleCountIn() {
   state.countIn = !state.countIn;
   setPref('tr.countIn', state.countIn);
@@ -790,7 +796,7 @@ function remoteUi(m: {
   if (m.loop !== undefined && m.loop !== state.loopOn) toggleLoop();
   if (m.metronome !== undefined && m.metronome !== state.metronome) toggleMetronome();
   if (m.countIn !== undefined && m.countIn !== state.countIn) toggleCountIn();
-  if (m.follow !== undefined) state.followPlay = m.follow;
+  if (m.follow !== undefined) toggleFollow(m.follow);
   if (m.mode) setMode(m.mode);
   if (m.pattern) {
     const pat = findPattern(state.project, m.pattern);
@@ -905,7 +911,15 @@ export function useHint() {
   }, []);
   return state.hint;
 }
-window.addEventListener('pointerover', (e) => {
-  const el = (e.target as HTMLElement)?.closest?.('[data-hint], [title]') as HTMLElement | null;
+function hintFrom(target: EventTarget | null) {
+  const el = (target as HTMLElement)?.closest?.('[data-hint], [title]') as HTMLElement | null;
   setHint(el?.getAttribute('data-hint') ?? el?.getAttribute('title') ?? '');
+}
+window.addEventListener('pointerover', (e) => hintFrom(e.target));
+// Depois de um arraste (captura do ponteiro) o pointerover não vem de novo: a dica do canvas
+// ficava valendo fora dele e virava um balão enorme. No movimento, fora de canvas (que põem
+// dicas dinâmicas com setHint), a dica é recalculada pelo que está sob o mouse.
+window.addEventListener('pointermove', (e) => {
+  if (e.buttons || e.target instanceof HTMLCanvasElement) return;
+  hintFrom(e.target);
 });

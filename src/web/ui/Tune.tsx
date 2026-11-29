@@ -231,7 +231,7 @@ export function TuneWindow() {
     try {
       const asVariant = variant && !inPlace;
       const id = await commitEdit(doc.id, ch[0], ch[1] ?? ch[0], doc.sr, asVariant);
-      toast(inPlace ? 'Aplicado no trecho: o Stitcher já usa a versão nova' : asVariant ? 'Variante criada na lista de áudios' : 'Alterações aplicadas no áudio (o original continua guardado)');
+      toast(inPlace ? 'Aplicado no trecho: o Stitcher já usa a versão nova' : asVariant ? 'Variante criada (aparece no rack, filtro Áudios)' : 'Alterações aplicadas no áudio (o original continua guardado)');
       openTuneAudio(id);
     } catch (e) {
       toast(`Erro ao salvar: ${(e as Error).message}`);
@@ -249,7 +249,7 @@ export function TuneWindow() {
 
   const tools = (
     <div class="tool-src nodrag">
-      <select value={doc?.id ?? ''} data-hint="Qual áudio da lista editar" onChange={(e) => openTuneAudio((e.target as HTMLSelectElement).value)}>
+      <select value={doc?.id ?? ''} data-hint="Qual áudio do projeto editar" onChange={(e) => openTuneAudio((e.target as HTMLSelectElement).value)}>
         <option value="" disabled>
           Escolha um áudio…
         </option>
@@ -283,7 +283,7 @@ export function TuneWindow() {
         }}
       >
         <div class="tool-bar">
-          <button class={`amp-rec ${recording ? 'on' : ''}`} onClick={toggleRec} data-hint="Grava aqui dentro (a música não toca). Ao parar, o áudio entra na lista e abre para editar">
+          <button class={`amp-rec ${recording ? 'on' : ''}`} onClick={toggleRec} data-hint="Grava aqui dentro (a música não toca). Ao parar, o áudio entra no projeto (rack) e abre para editar">
             <Icon name="record" size={14} />
             {recording ? 'Parar' : 'Gravar'}
           </button>
@@ -343,7 +343,7 @@ export function TuneWindow() {
           )}
         </div>
         <div class="tool-bar tool-bar2">
-          <label class="tool-check" data-hint={inPlace ? 'Trecho do Stitcher: as alterações voltam para lá (o original continua guardado)' : 'Marcado: aplicar cria um áudio novo na lista (o atual não muda). Desmarcado: altera o próprio áudio (o original fica guardado e pode ser restaurado)'}>
+          <label class="tool-check" data-hint={inPlace ? 'Trecho do Stitcher: as alterações voltam para lá (o original continua guardado)' : 'Marcado: aplicar cria um áudio novo no projeto (o atual não muda). Desmarcado: altera o próprio áudio (o original fica guardado e pode ser restaurado)'}>
             <input
               type="checkbox"
               disabled={inPlace}
@@ -391,7 +391,7 @@ export function TuneWindow() {
         ) : loading ? (
           <div class="tool-empty">{loading}</div>
         ) : !doc ? (
-          <div class="tool-empty">Grave aqui, escolha um áudio da lista acima, abra um arquivo ou arraste um áudio para esta janela.</div>
+          <div class="tool-empty">Grave aqui, escolha um áudio do projeto acima, abra um arquivo ou arraste um áudio para esta janela.</div>
         ) : (
           <NotesCanvas />
         )}

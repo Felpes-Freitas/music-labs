@@ -69,27 +69,24 @@ export function Knob(p: KnobProps) {
       return;
     }
     if (e.button !== 0) return;
-    const el = e.currentTarget as Element;
-    el.setPointerCapture(e.pointerId);
-    const y0 = e.clientY;
-    const n0 = norm;
+    let n = norm;
     let last = p.value;
-    const move = (ev: PointerEvent) => {
-      const sens = ev.shiftKey ? 1000 : 160;
-      const v = fromNorm(clamp(n0 + (y0 - ev.clientY) / sens, 0, 1));
-      last = v;
-      setDrag(v);
-      p.onInput(v);
-      rec(v);
-    };
-    const up = () => {
-      el.removeEventListener('pointermove', move as any);
-      el.removeEventListener('pointerup', up);
-      setDrag(null);
-      p.onCommit(last);
-    };
-    el.addEventListener('pointermove', move as any);
-    el.addEventListener('pointerup', up);
+    endlessDrag(
+      e,
+      (dy, ev) => {
+        // soma aos poucos: mudar o Shift no meio não pula, e passar do fim e voltar já volta
+        n = clamp(n + dy / (ev.shiftKey ? 1000 : 160), 0, 1);
+        const v = fromNorm(n);
+        last = v;
+        setDrag(v);
+        p.onInput(v);
+        rec(v);
+      },
+      () => {
+        setDrag(null);
+        p.onCommit(last);
+      },
+    );
   };
   const tip = `${p.label ? p.label + ': ' : ''}${p.format ? p.format(shown) : fmt(shown)} · arraste · duplo clique ou botão do meio: padrão`;
   return (
@@ -248,6 +245,49 @@ export function Win(p: { id: WindowId; title: ComponentChildren; icon?: string; 
 }
 
 /** Botão de ícone com dica na barra de dicas. */
+/**
+ * Arraste vertical sem fim (knobs, BPM): depois de alguns pixels o ponteiro é travado
+ * (Pointer Lock — o cursor some e o movimento não para na borda da tela), então dá para
+ * arrastar o quanto quiser. onMove recebe quanto subiu (px, para cima = positivo). Clique
+ * sem mover não trava (duplo clique continua funcionando).
+ */
+export function endlessDrag(e: PointerEvent, onMove: (dy: number, ev: PointerEvent) => void, onEnd: () => void) {
+  const el = e.currentTarget as HTMLElement;
+  el.setPointerCapture(e.pointerId);
+  let lastY = e.clientY;
+  let total = 0;
+  let asked = false;
+  const locked = () => document.pointerLockElement === el;
+  const move = (ev: PointerEvent) => {
+    let dy: number;
+    if (locked()) dy = -ev.movementY;
+    else {
+      dy = lastY - ev.clientY;
+      lastY = ev.clientY;
+    }
+    if (!dy) return;
+    total += Math.abs(dy);
+    if (!asked && total > 3) {
+      asked = true;
+      try {
+        // requestPointerLock devolve promessa no Chrome: falhar só deixa o arraste normal
+        (el.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {});
+      } catch {}
+    }
+    onMove(dy, ev);
+  };
+  const up = () => {
+    el.removeEventListener('pointermove', move);
+    el.removeEventListener('pointerup', up);
+    el.removeEventListener('pointercancel', up);
+    if (locked()) document.exitPointerLock();
+    onEnd();
+  };
+  el.addEventListener('pointermove', move);
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+}
+
 export function IconBtn(p: { icon: string; hint: string; on?: boolean; onClick: (e: MouseEvent) => void; class?: string; size?: number; label?: string; disabled?: boolean }) {
   return (
     <button class={`ibtn ${p.on ? 'on' : ''} ${p.class ?? ''}`} data-hint={p.hint} onClick={p.onClick as any} disabled={p.disabled}>

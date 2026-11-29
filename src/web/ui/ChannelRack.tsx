@@ -1,11 +1,11 @@
 import { PAD_BASE } from '../../core/pads';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { useApp, state, edit, act, previewEdit, selectChannel, selectPattern, openWindow, onLive, toast } from '../state';
+import { useApp, state, edit, act, previewEdit, selectChannel, selectPattern, openWindow, onLive, toast, setBrush } from '../state';
 import { audio } from '../audio';
 import * as A from '../../core/actions';
 import { PRESETS, INSTRUMENTS } from '../../core/registry';
-import { STEP, patternLength, uid, type Channel, type Note, type InstrumentType } from '../../core/model';
-import { set } from '../../core/ops';
+import { STEP, patternLength, ticksPerBar, uid, type Channel, type Clip, type Note, type InstrumentType } from '../../core/model';
+import { rem, set } from '../../core/ops';
 import { Knob, Win, dbFmt, panFmt, MenuTree, type MenuItem } from './widgets';
 import * as S from '../../core/studio';
 import { instrumentMenu, loadLib, libNow, type Lib } from '../addmenu';
@@ -16,8 +16,44 @@ import { channelInPattern } from '../../core/audiochan';
 import { usePref } from '../prefs';
 import { openTuneAudio } from './Tune';
 import { addStitchAudios } from './Stitch';
-import { addToPool } from '../pool';
+import { addToPool, sendToPlaylist, toggleEdits } from '../pool';
 import { openAmpReamp } from '../reamp';
+import { openAutoCenter } from '../autos';
+import { loadAudio, ticksPerSec } from '../clipaudio';
+
+/** O que o rack mostra (escolhido no select de cima). */
+type RackKind = 'all' | 'inst' | 'audio' | 'auto';
+const KINDS: [RackKind, string][] = [
+  ['all', 'Tudo'],
+  ['inst', 'Instrumentos'],
+  ['audio', 'Áudios'],
+  ['auto', 'Automações'],
+];
+
+/** Uma linha de automação do rack: todos os clipes de automação do mesmo parâmetro. */
+type AutoRow = { key: string; label: string; clips: Clip[] };
+function autoRows(clips: Clip[]): AutoRow[] {
+  const rows = new Map<string, AutoRow>();
+  for (const c of clips) {
+    if (c.kind !== 'auto' || !c.target) continue;
+    const key = c.target.path.join('/');
+    const r = rows.get(key) ?? { key, label: c.target.label || key, clips: [] };
+    r.clips.push(c);
+    rows.set(key, r);
+  }
+  for (const r of rows.values()) r.clips.sort((a, b) => a.pos - b.pos);
+  return [...rows.values()];
+}
+
+/** O áudio do canal vira o pincel da playlist (clicar no vazio coloca ele inteiro). */
+async function audioBrush(ch: Channel) {
+  const path = String(ch.params.sample ?? '');
+  if (!path || path.startsWith('live:')) return;
+  try {
+    const d = await loadAudio(path);
+    setBrush({ sample: path, startSec: 0, len: Math.max(1, Math.round((d.ch[0].length / d.sr) * ticksPerSec(state.project))), insert: 0, name: ch.name });
+  } catch {}
+}
 
 const CELL = 21;
 
@@ -41,10 +77,17 @@ export function ChannelRack() {
   }, [adding, menu]);
   const lastStep = useRef(-1);
   const flashes = useRef(new Map<string, HTMLElement>());
+  // select de patterns: "Todos" mostra todos os instrumentos da música; um pattern, só os dele
   const [only, setOnly] = usePref('rack.onlyPattern', false);
+  const [kind, setKind] = usePref<RackKind>('rack.kind', 'all');
   // canal "solto" (sem notas e sem grupo em nenhum pattern, ex.: recém-criado) aparece em todos
   const loose = (id: string) => !p.patterns.some((pt) => channelInPattern(pt, id));
-  const visible = only && pat ? p.channels.filter((c) => channelInPattern(pat, c.id) || loose(c.id)) : p.channels;
+  // áudios e automações são da música, não de um pattern: o filtro de pattern vale só para instrumentos
+  const visible = p.channels.filter((c) =>
+    c.type === 'audio' ? kind === 'all' || kind === 'audio' : (kind === 'all' || kind === 'inst') && (!only || !pat || channelInPattern(pat, c.id) || loose(c.id)),
+  );
+  const autos = kind === 'all' || kind === 'auto' ? autoRows(p.clips) : [];
+  const [autoMenu, setAutoMenu] = useState<{ x: number; y: number; row: AutoRow } | null>(null);
 
   useEffect(
     () =>
@@ -132,7 +175,14 @@ export function ChannelRack() {
     };
     if (c.type === 'audio') {
       const item = () => (p.audios ?? []).find((a) => a.channel === c.id)?.id ?? addToPool(String(c.params.sample), c.name);
+      const it = (p.audios ?? []).find((a) => a.channel === c.id);
       return [
+        { label: 'Pintar na playlist', hint: 'O áudio vira o pincel: clicar num lugar vazio da playlist coloca ele', run: () => void audioBrush(c) },
+        { label: 'Enviar para a playlist', hint: 'Coloca o áudio inteiro numa track livre', run: () => sendToPlaylist(item()) },
+        ...(it && (it.path !== it.original || it.edited)
+          ? [{ label: it.path !== it.original ? 'Desativar as edições (toca o original)' : 'Reativar as edições', run: () => toggleEdits(it.id) }]
+          : []),
+        { sep: true, label: '' },
         ...(c.amp ? [{ label: 'Amp (mudar os pedais)', hint: 'Refaz a gravação a partir do áudio bruto', run: () => openAmpReamp(c.id) }] : []),
         { label: 'Configurações (volume, efeitos…)', run: () => openWindow('channel') },
         { label: 'Abrir no Melodify', hint: 'Editar as notas do áudio (afinação)', run: () => openTuneAudio(item()) },
@@ -145,12 +195,10 @@ export function ChannelRack() {
           },
         },
         { sep: true, label: '' },
-        send,
-        { sep: true, label: '' },
         {
           label: 'Excluir',
           run: async () =>
-            (await askConfirm({ title: `Excluir ${c.name}?`, message: 'O canal, os clipes deste áudio na playlist e o item da lista de áudios serão removidos.', ok: 'Excluir', danger: true })) && act(A.removeChannel, { channel: c.id }),
+            (await askConfirm({ title: `Excluir ${c.name}?`, message: 'O canal e os clipes deste áudio na playlist serão removidos (o arquivo continua no disco).', ok: 'Excluir', danger: true })) && act(A.removeChannel, { channel: c.id }),
         },
       ];
     }
@@ -259,14 +307,27 @@ export function ChannelRack() {
       tools={
         <span class="pr-tools nodrag">
           <span class="tgroup" data-hint="Pattern editado no rack">
-            <select value={s.patternId ?? ''} onChange={(e) => selectPattern((e.target as HTMLSelectElement).value)}>
+            <select
+              value={only ? (s.patternId ?? '') : ''}
+              data-hint="Todos: todos os instrumentos da música · um pattern: só os instrumentos dele (os steps editam o pattern do título)"
+              onChange={(e) => {
+                const v = (e.target as HTMLSelectElement).value;
+                setOnly(!!v);
+                if (v) selectPattern(v);
+              }}
+            >
+              <option value="">Todos</option>
               {p.patterns.map((pt) => (
                 <option value={pt.id}>{pt.name}</option>
               ))}
             </select>
-            <button class={`rack-eye ${only ? 'on' : ''}`} data-hint={only ? 'Mostrando só os canais deste pattern (e os novos, ainda sem notas) · clique para ver todos' : 'Mostrar só os canais deste pattern'} onClick={() => setOnly(!only)}>
-              <Icon name="eye" size={14} />
-            </button>
+          </span>
+          <span class="tgroup" data-hint="O que o rack mostra: instrumentos, áudios (gravações e clipes de áudio) e automações">
+            <select value={kind} onChange={(e) => setKind((e.target as HTMLSelectElement).value as RackKind)}>
+              {KINDS.map(([k, l]) => (
+                <option value={k}>{l}</option>
+              ))}
+            </select>
           </span>
           <span class="tgroup">
             <span class="hint">{steps} steps</span>
@@ -285,7 +346,11 @@ export function ChannelRack() {
     >
       <div class="rack" onContextMenu={(e) => e.preventDefault()}>
         <div class="rack-rows">
-          {only && !visible.length && <div class="hint rack-empty">Nenhum canal neste pattern · desligue o filtro "só deste pattern" para ver todos</div>}
+          {!visible.length && !autos.length && (
+            <div class="hint rack-empty">
+              {kind === 'audio' ? 'Nenhum áudio na música · gravações e áudios arrastados para a playlist aparecem aqui' : kind === 'auto' ? 'Nenhuma automação · botão direito num knob → Criar automação…' : only ? 'Nenhum canal neste pattern · escolha "Todos" para ver todos' : 'Nenhum canal'}
+            </div>
+          )}
           {visible.map((ch) => {
             const notes = pat?.notes[ch.id] ?? [];
             const stepLike = isStepLike(notes);
@@ -318,8 +383,17 @@ export function ChannelRack() {
                     if (el) flashes.current.set(ch.id, el);
                   }}
                   style={{ borderLeftColor: ch.color }}
-                  data-hint={`${INSTRUMENTS[ch.type].label} · clique: selecionar · duplo clique: configurações · direito: menu`}
-                  onClick={() => selectChannel(ch.id)}
+                  data-hint={ch.type === 'audio' ? 'Áudio · clique: pintar na playlist · arraste para a playlist · duplo clique: configurações · direito: menu' : `${INSTRUMENTS[ch.type].label} · clique: selecionar · duplo clique: configurações · direito: menu`}
+                  onClick={() => {
+                    selectChannel(ch.id);
+                    if (ch.type === 'audio') void audioBrush(ch);
+                  }}
+                  draggable={ch.type === 'audio'}
+                  onDragStart={(e) => {
+                    if (ch.type !== 'audio') return;
+                    e.dataTransfer!.setData('text/x-musiclabs-sample', String(ch.params.sample));
+                    e.dataTransfer!.effectAllowed = 'copy';
+                  }}
                   onDblClick={() => {
                     selectChannel(ch.id);
                     openWindow('channel');
@@ -347,6 +421,32 @@ export function ChannelRack() {
               </div>
             );
           })}
+          {autos.map((r) => {
+            const muted = r.clips.every((c) => c.muted);
+            const open = () => openAutoCenter((r.clips.find((c) => c.id === s.autoClip) ?? r.clips[0]).id);
+            return (
+              <div class="rack-row auto-row" key={`auto:${r.key}`}>
+                <button
+                  class={`led ${muted ? '' : 'on'}`}
+                  data-hint="Mute de todos os clipes desta automação"
+                  onClick={() => edit(r.clips.map((c) => set(['clips', c.id, 'muted'], !muted ? true : undefined)))}
+                />
+                <span class="auto-gap" />
+                <button
+                  class="ch-name auto-name"
+                  data-hint="Automação · clique ou duplo clique: abrir na Central · direito: menu"
+                  onClick={open}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setAutoMenu({ x: e.clientX, y: e.clientY, row: r });
+                  }}
+                >
+                  <Icon name="autos" size={11} /> {r.label}
+                </button>
+                <AutoStrip row={r} width={steps * CELL + Math.floor(steps / 4) * 3} onOpen={open} />
+              </div>
+            );
+          })}
         </div>
         <div class="rack-foot">
           <button class="ibtn" data-hint="Adicionar canal: instrumentos do Music Labs, presets ou instrumentos de outros programas (FL Studio...)" onClick={(e) => setAdding(adding ? null : (e.currentTarget as HTMLElement))}>
@@ -370,6 +470,29 @@ export function ChannelRack() {
           )}
         </div>
       </div>
+      {autoMenu && (
+        <MenuTree
+          x={autoMenu.x}
+          y={autoMenu.y}
+          onClose={() => setAutoMenu(null)}
+          items={[
+            ...autoMenu.row.clips.map((c, i) => ({
+              label: `Abrir clipe ${i + 1} (compasso ${Math.floor(c.pos / ticksPerBar(p)) + 1})`,
+              run: () => openAutoCenter(c.id),
+            })),
+            { sep: true, label: '' },
+            {
+              label: 'Excluir automação',
+              run: async () => {
+                const r = autoMenu.row;
+                const n = r.clips.length;
+                if (await askConfirm({ title: `Excluir a automação de ${r.label}?`, message: `${n} clipe${n > 1 ? 's' : ''} de automação sai${n > 1 ? 'em' : ''} da playlist. O parâmetro fica no valor atual.`, ok: 'Excluir', danger: true }))
+                  edit(r.clips.map((c) => rem(['clips', c.id])));
+              },
+            },
+          ]}
+        />
+      )}
       {menu?.ch && (
         <MenuTree
           x={menu.x}
@@ -414,6 +537,24 @@ function AudioStrip(p: { ch: Channel; width: number; onOpen: () => void }) {
       <span class="audio-strip-wave" />
       <span class="audio-strip-label">
         ♪ {n ? `${n} clipe${n > 1 ? 's' : ''} na playlist` : 'fora da playlist'}
+      </span>
+    </div>
+  );
+}
+
+/** Linha de automação no rack: a curva do primeiro clipe e quantos clipes ela tem na playlist. */
+function AutoStrip(p: { row: AutoRow; width: number; onOpen: () => void }) {
+  const c = p.row.clips[0];
+  const pts = c.points ?? [];
+  const d = pts.length ? pts.map((q, i) => `${i ? 'L' : 'M'}${((q.t / Math.max(1, c.len)) * 100).toFixed(2)} ${((1 - q.v) * 18 + 1).toFixed(2)}`).join(' ') : '';
+  const n = p.row.clips.length;
+  return (
+    <div class="audio-strip auto-strip" style={{ width: `${p.width}px` }} onDblClick={p.onOpen} data-hint="Automação: duplo clique abre na Central de Automações">
+      <svg class="auto-strip-curve" viewBox="0 0 100 20" preserveAspectRatio="none">
+        <path d={d} vector-effect="non-scaling-stroke" />
+      </svg>
+      <span class="audio-strip-label">
+        {n} clipe{n > 1 ? 's' : ''} na playlist
       </span>
     </div>
   );
