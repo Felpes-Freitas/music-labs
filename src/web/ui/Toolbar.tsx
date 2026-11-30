@@ -543,13 +543,10 @@ function WindowControls() {
   );
 }
 
-/** Barra de título: menus, nome do projeto, janelas e controles. Arrastar move a janela. */
+/** Barra de título: menus, nome do projeto e controles da janela (as janelas ficam no menu Exibir). Arrastar move a janela. */
 export function TitleBar() {
   const s = useApp();
   const p = s.project;
-  const winBtn = (id: WindowId, icon: string, label: string, key: string) => (
-    <IconBtn icon={icon} size={15} class="wbtn" on={s.windows[id].open} hint={`${label} (${key})`} onClick={() => (id === 'amp' || id === 'tune' || id === 'stitch' ? toggleTool(id) : openWindow(id, true))} />
-  );
   return (
     <div class={`titlebar ${window.mlabsWindow ? 'desktop' : ''}`} onDblClick={(e) => (e.target as Element).classList.contains('tb-drag') && window.mlabsWindow?.toggleMaximize()}>
       <MenuBar />
@@ -559,19 +556,12 @@ export function TitleBar() {
           {s.dirty ? ' •' : ''}
         </span>
       </div>
-      <div class="tb-wins">
-        {winBtn('playlist', 'playlist', 'Playlist', 'F5')}
-        {winBtn('rack', 'rack', 'Rack de canais', 'F6')}
-        {winBtn('piano', 'piano', 'Piano roll', 'F7')}
-        {winBtn('mixer', 'mixer', 'Mixer', 'F9')}
-        {winBtn('amp', 'guitar', 'Amp de guitarra', 'F10')}
-        {winBtn('tune', 'tune', 'Melodify (editar notas de uma gravação)', 'F11')}
-        {winBtn('stitch', 'stitch', 'Stitcher (juntar os melhores takes)', 'F12')}
-        {winBtn('browser', 'browser', 'Navegador', 'Alt+F8')}
-      </div>
-      <div class={`conn ${s.connected ? 'ok' : ''}`} data-hint={s.connected ? 'Conectado: o Claude pode editar via MCP' : 'Sem conexão com o servidor'}>
-        <Icon name="sparkle" size={11} /> <span>{s.connected ? 'MCP' : 'offline'}</span>
-      </div>
+      {/* só aparece quando cai a conexão com o servidor (aí nada é salvo) */}
+      {!s.connected && (
+        <div class="conn" data-hint="Sem conexão com o servidor: as edições não estão sendo salvas">
+          <Icon name="sparkle" size={11} /> <span>offline</span>
+        </div>
+      )}
       <WindowControls />
     </div>
   );

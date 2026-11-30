@@ -603,7 +603,7 @@ Z…/ e Q…] teclado musical (`pianokeys.ts`, inclui , . ; / e [ = ]; o L segue
 
 ### Dicas e barra de cima
 
-- Os botões de janela da barra de título (`.tb-wins .wbtn`) são só ícones: ligado = ícone na cor de destaque.
+- Barra de título limpa (30/11/2026, pedido do usuário): só menus, nome do projeto e controles da janela. Os ícones de janela e o indicador "MCP" saíram — as janelas ficam no menu **Exibir**; o aviso `offline` só aparece quando cai a conexão.
 - Visual: botões ligados (`button.on`, PAT/SONG, steps, solo, mute, rec, play) usam cor
   **chapada** (a de destaque do tema, ou verde/vermelho de estado), sem degradê nem brilho
   em cima — pedido do usuário; não reintroduzir `linear-gradient` nesses estados.
