@@ -440,7 +440,7 @@ button.danger { background: var(--bad); color: #fff; border-color: #8a2a2a; disp
 
 /* ---------------------------------------------------------------- barra de título (janela sem borda nativa) */
 .titlebar { height: 32px; flex-shrink: 0; display: flex; align-items: center; gap: 6px; padding-left: 4px; background: linear-gradient(var(--appbar1), var(--appbar2)); border-bottom: 1px solid var(--line2); -webkit-app-region: drag; position: relative; z-index: 10001; }
-.titlebar .menubar, .titlebar button, .titlebar select, .titlebar .menu-drop, .titlebar .conn, .wctl { -webkit-app-region: no-drag; }
+.titlebar .menubar, .titlebar button, .titlebar select, .titlebar .menu-drop, .titlebar .conn, .titlebar .ctx, .wctl { -webkit-app-region: no-drag; }
 .titlebar .menu-btn { height: 26px; }
 .titlebar .menu-drop { top: 28px; }
 /* o nome do projeto fica sempre no centro da janela, não importa o que há dos lados */

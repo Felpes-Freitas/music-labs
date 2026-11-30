@@ -537,13 +537,15 @@ export function TitleBar() {
   const p = s.project;
   return (
     <div class={`titlebar ${window.mlabsWindow ? 'desktop' : ''}`} onDblClick={(e) => (e.target as Element).classList.contains('tb-drag') && window.mlabsWindow?.toggleMaximize()}>
-      <MenuBar />
+      {/* a área de arrastar vem ANTES dos botões: no Electron a região de arrastar que vem
+          depois no documento ganha da "no-drag" dos botões (e o clique no menu não chegava) */}
       <div class="tb-drag">
         <span class="pname" data-hint={s.path ?? 'Projeto ainda não salvo'}>
           {p.name}
           {s.dirty ? ' •' : ''}
         </span>
       </div>
+      <MenuBar />
       {/* só aparece quando cai a conexão com o servidor (aí nada é salvo) */}
       {!s.connected && (
         <div class="conn" data-hint="Sem conexão com o servidor: as edições não estão sendo salvas">
