@@ -8,6 +8,7 @@
 // inteiro, para achar o valor fino e onde cai o primeiro tempo.
 
 import { fft } from './onset.js';
+import { PPQ, autoValue, type Project } from './model.js';
 
 /** BPM a partir dos instantes dos cliques (ms). Precisa de 2 cliques; usa os últimos 12. */
 export function tapBpm(times: number[]): number | null {
@@ -192,4 +193,27 @@ export function mono(ch: Float32Array[]): Float32Array {
   const out = new Float32Array(ch[0].length);
   for (const c of ch) for (let i = 0; i < out.length; i++) out[i] += c[i] / ch.length;
   return out;
+}
+
+/**
+ * Segundos do início da música até o tick (o relógio M:S da barra). Em song mode segue a
+ * automação de BPM (soma passo a passo, de semicolcheia em semicolcheia); em pattern, o BPM do projeto.
+ */
+export function secondsAt(p: Project, tick: number, song = true): number {
+  const autos = song ? p.clips.filter((c) => c.kind === 'auto' && !c.muted && !p.tracks[c.track]?.mute && c.target?.path.length === 1 && c.target.path[0] === 'bpm' && c.points?.length) : [];
+  if (!autos.length) return (tick * 60) / (p.bpm * PPQ);
+  const STEPT = PPQ / 4;
+  let sec = 0;
+  for (let t = 0; t < tick; t += STEPT) {
+    const d = Math.min(STEPT, tick - t);
+    let bpm = p.bpm;
+    for (const c of autos) {
+      if (t < c.pos || t >= c.pos + c.len) continue;
+      const v = autoValue(c, t - c.pos);
+      if (v !== null) bpm = Math.max(20, Math.min(400, v));
+      break;
+    }
+    sec += (d * 60) / (bpm * PPQ);
+  }
+  return sec;
 }

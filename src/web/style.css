@@ -443,8 +443,17 @@ button.danger { background: var(--bad); color: #fff; border-color: #8a2a2a; disp
 .titlebar .menubar, .titlebar button, .titlebar select, .titlebar .menu-drop, .titlebar .conn, .wctl { -webkit-app-region: no-drag; }
 .titlebar .menu-btn { height: 26px; }
 .titlebar .menu-drop { top: 28px; }
-.tb-drag { flex: 1; min-width: 30px; height: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.tb-drag .pname { max-width: 100%; color: var(--text2); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+/* o nome do projeto fica sempre no centro da janela, não importa o que há dos lados */
+.tb-drag { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; pointer-events: auto; }
+.tb-drag .pname { max-width: calc(100% - 340px); }
+.titlebar > .menubar { position: relative; z-index: 1; margin-right: auto; }
+.titlebar > .conn, .titlebar > .wctl { position: relative; z-index: 1; }
+.menu-btn.burger { width: 34px; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.menu-btn.burger.open { color: var(--acc); }
+.menutree .menu-key { color: var(--dim); font-size: 10.5px; margin-left: 14px; }
+.menutree .menu-check { width: 10px; color: var(--acc); }
+.lcd.clock { min-width: 44px; text-align: center; }
+.tb-drag .pname { color: var(--text2); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .tb-wins { display: flex; gap: 2px; }
 .tb-wins .wbtn { height: 24px; width: 30px; }
 .titlebar .conn { margin: 0 6px; white-space: nowrap; }

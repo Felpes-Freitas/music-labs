@@ -415,6 +415,10 @@ export interface MenuItem {
   sep?: boolean;
   hint?: string;
   swatch?: string;
+  /** Atalho de teclado mostrado à direita. */
+  key?: string;
+  /** Opção ligada (marca ✓). */
+  on?: boolean;
   /** Ouvir antes de escolher: botão ▶ no fim do item e botão direito no item. */
   preview?: () => void;
 }
@@ -554,8 +558,10 @@ function MenuLevel(p: { x: number; y: number; altX?: number; items: MenuItem[]; 
                 p.onClose();
               }}
             >
+              {it.on !== undefined && <span class="menu-check">{it.on ? '✓' : ''}</span>}
               {it.swatch && <span class="menu-swatch" style={{ background: it.swatch }} />}
               <span class="mt-label">{it.label}</span>
+              {it.key && <span class="menu-key">{it.key}</span>}
               {it.sub && <Icon name="chevron" size={10} />}
             </button>
           ),

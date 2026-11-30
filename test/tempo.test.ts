@@ -84,3 +84,15 @@ test('aplicar o BPM do áudio: áudios mantêm a duração e o clipe vai para a 
   assert.ok(Math.abs(beatAt / bar - Math.round(beatAt / bar)) * bar < 1, `primeiro tempo em ${beatAt}`);
   assert.ok(Math.abs(g.pos - 4 * bar) < bar, 'fica perto de onde estava');
 });
+
+test('relógio M:S: segundos até o tick, seguindo a automação de BPM', async () => {
+  const { secondsAt } = await import('../src/core/tempo.ts');
+  const { emptyProject, PPQ } = await import('../src/core/model.ts');
+  const p = emptyProject();
+  p.bpm = 120;
+  assert.equal(secondsAt(p, 16 * PPQ), 8); // 4 compassos a 120 = 8 s
+  // automação: 60 BPM fixos nos 2 primeiros compassos → 8 s lá + 4 s nos 2 seguintes
+  p.clips.push({ id: 'a', kind: 'auto', track: 0, pos: 0, len: 8 * PPQ, patternId: '', offset: 0, target: { path: ['bpm'], min: 40, max: 240, label: 'BPM' }, points: [{ t: 0, v: 0.1 }, { t: 8 * PPQ, v: 0.1 }] } as any);
+  assert.ok(Math.abs(secondsAt(p, 16 * PPQ) - 12) < 1e-6);
+  assert.equal(secondsAt(p, 16 * PPQ, false), 8);
+});

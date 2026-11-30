@@ -392,8 +392,10 @@ canais"). Atalhos: Espaço tocar/parar (com Melodify/Stitcher em foco,
 toca o áudio deles), L pattern/song, F5–F9, Tab, Ctrl+Z/Y/S, Ctrl+, configurações,
 Z…/ e Q…] teclado musical (`pianokeys.ts`, inclui , . ; / e [ = ]; o L segue sendo PAT/SONG), PageDown/PageUp oitava. As notas usam a **posição física** (`KeyboardEvent.code` → nome da tecla no teclado americano, `musicKey`), escolhida em Configurações → Teclado e atalhos: US, ABNT2 (+ `IntlBackslash`/`IntlRo`) ou pelos caracteres (`e.key`, o antigo).
 
-- **Barra de título** sem nome do app (menus Arquivo, Editar, Adicionar, Patterns, Exibir,
-  Aparência, Opções, Ferramentas, Ajuda). O nome "MUSIC LABS" só aparece na tela de
+- **Barra de título** sem nome do app: um botão **hambúrguer** (`MenuBar` em Toolbar.tsx) abre
+  um `MenuTree` com Arquivo, Editar, Adicionar, Patterns, Exibir, Aparência, Opções,
+  Ferramentas e Ajuda como submenus (`menus()` continua sendo a fonte; `MenuItem` ganhou `key`
+  e `on`). O nome do projeto fica **sempre no centro da janela** (`.tb-drag` absoluto). O nome "MUSIC LABS" só aparece na tela de
   carregamento (logo animada que enche com o progresso).
 - **Aparência / Configurações** (`Settings.tsx`, `theme.ts`): temas Grafite, OLED, Adobe;
   cor de destaque com seletor HSV próprio; Alt+arrastar; entrada de áudio e canais
@@ -432,6 +434,8 @@ Z…/ e Q…] teclado musical (`pianokeys.ts`, inclui , . ; / e [ = ]; o L segue
 - **Lista ao lado da playlist** (`Picker.tsx`): só **Patterns** (a lista de áudios saiu em
   29/11/2026 — áudios ficam no rack, filtro Áudios; `project.audios` continua existindo no
   modelo), largura ajustável arrastando a borda.
+- **Relógio M:S** ao lado do B:S:T (compasso:step:tick): minutos:segundos que já passaram
+  (`secondsAt` em core/tempo.ts, segue a automação de BPM no song mode).
 - **Transporte** (`Toolbar.tsx`): PAT/SONG, play, stop, **REC geral** (grava notas ao vivo
   e automações de knobs — `midirec.ts`; com loop cada volta vira um pattern novo em
   outra track), toggles **loop / metrônomo / contagem (321)**, BPM, posição, master, swing.

@@ -11,7 +11,8 @@ import * as A from '../../core/actions';
 import { INSTRUMENTS, PRESETS } from '../../core/registry';
 import { PPQ, PROJECT_EXT, STEP, ticksPerBar, type InstrumentType } from '../../core/model';
 import { set } from '../../core/ops';
-import { Knob, IconBtn, dbFmt, ContextMenu, endlessDrag } from './widgets';
+import { Knob, IconBtn, dbFmt, ContextMenu, endlessDrag, MenuTree, type MenuItem } from './widgets';
+import { secondsAt } from '../../core/tempo';
 import { Icon } from './icons';
 import { askConfirm, askText } from './Dialog';
 import { openSettings } from './Settings';
@@ -186,64 +187,30 @@ function menus(): Record<string, Item[] | (() => void)> {
   };
 }
 
+/**
+ * Menu principal num botão só (hambúrguer): Arquivo, Editar, Adicionar... viram submenus
+ * de um menu encadeado, para a barra de cima ficar limpa.
+ */
 function MenuBar() {
-  const [open, setOpen] = useState<string | null>(null);
-  const [sub, setSub] = useState<string | null>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: PointerEvent) => {
-      if (!(e.target as Element).closest('.menubar')) setOpen(null);
-    };
-    window.addEventListener('pointerdown', close);
-    return () => window.removeEventListener('pointerdown', close);
-  }, [open]);
-  const m = menus();
-  const run = (it: Item) => {
-    if (it.sub) return;
-    setOpen(null);
-    it.run?.();
-  };
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const conv = (it: Item): MenuItem => (it.sep ? { sep: true, label: '' } : { label: it.label, key: it.key, on: it.on, swatch: it.swatch, hint: it.hint, run: it.run, sub: it.sub?.map(conv) });
+  const items = (): MenuItem[] =>
+    Object.entries(menus()).map(([name, v]) => (typeof v === 'function' ? { label: name, run: v } : { label: name, sub: v.map(conv) }));
   return (
     <div class="menubar">
-      {Object.entries(m).map(([name, items]) => (
-        <div class={`menu ${open === name ? 'open' : ''}`} onPointerEnter={() => open && setOpen(name)}>
-          <button class="menu-btn" onClick={() => (typeof items === 'function' ? (setOpen(null), items()) : setOpen(open === name ? null : name))}>
-            {name}
-          </button>
-          {open === name && typeof items !== 'function' && (
-            <div class="menu-drop">
-              {items.map((it) =>
-                it.sep ? (
-                  <div class="menu-sep" />
-                ) : (
-                  <div class={`menu-item ${it.sub ? 'has-sub' : ''}`} data-hint={it.hint} onClick={() => run(it)} onPointerEnter={() => setSub(it.sub ? it.label : null)}>
-                    <span class="menu-check">{it.on ? '✓' : ''}</span>
-                    {it.swatch && <span class="menu-swatch" style={{ background: it.swatch }} />}
-                    <span class="menu-label">{it.label}</span>
-                    {it.key && <span class="menu-key">{it.key}</span>}
-                    {it.sub && <Icon name="chevron" size={10} />}
-                    {it.sub && sub === it.label && (
-                      <div class="menu-drop sub">
-                        {it.sub.map((x) =>
-                          x.sep ? (
-                            <div class="menu-sep" />
-                          ) : (
-                            <div class="menu-item" data-hint={x.hint} onClick={(e) => (e.stopPropagation(), run(x))}>
-                              <span class="menu-check">{x.on ? '✓' : ''}</span>
-                              {x.swatch && <span class="menu-swatch" style={{ background: x.swatch }} />}
-                              <span class="menu-label">{x.label}</span>
-                            </div>
-                          ),
-                        )}
-                      </div>
-                    )}
-                  </div>
-                ),
-              )}
-            </div>
-          )}
-        </div>
-      ))}
+      <button
+        class={`menu-btn burger ${at ? 'open' : ''}`}
+        data-hint="Menu: Arquivo, Editar, Adicionar, Patterns, Exibir, Aparência, Opções, Ferramentas e Ajuda"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          if (at) return setAt(null);
+          const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+          setAt({ x: r.left, y: r.bottom + 2 });
+        }}
+      >
+        <Icon name="burger" size={15} />
+      </button>
+      {at && <MenuTree x={at.x} y={at.y} items={items()} onClose={() => setAt(null)} />}
     </div>
   );
 }
@@ -341,6 +308,27 @@ function Position() {
   return (
     <span ref={ref} class="lcd pos" data-hint="Posição: compasso : step : tick">
       {'  1:01:00'}
+    </span>
+  );
+}
+
+/** Tempo da música que já passou (minutos:segundos), seguindo a automação de BPM. */
+function Clock() {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(
+    () =>
+      onLive((s) => {
+        if (!ref.current) return;
+        const sec = Math.max(0, secondsAt(state.project, s.tick, s.mode === 'song'));
+        const m = Math.floor(sec / 60);
+        const text = `${m}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+        if (ref.current.textContent !== text) ref.current.textContent = text;
+      }),
+    [],
+  );
+  return (
+    <span ref={ref} class="lcd clock" data-hint="Tempo da música que já passou (minutos:segundos)">
+      0:00
     </span>
   );
 }
@@ -672,6 +660,10 @@ export function Toolbar() {
         <div class="lcdbox">
           <Position />
           <span class="lcd-cap">B:S:T</span>
+        </div>
+        <div class="lcdbox">
+          <Clock />
+          <span class="lcd-cap">M:S</span>
         </div>
       </div>
       {mix}
