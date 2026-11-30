@@ -176,3 +176,16 @@ test('copy_effects e leitura detalhada', () => {
   assert.equal(d.automations.length, 1);
   assert.ok(S.mixerDetail(p).some((m) => m.i === 5 && m.effects.length === 2));
 });
+
+test('edit_clips: fromBar/toBar só filtram (não movem os clipes); moveToBar move', () => {
+  const p = emptyProject();
+  const pat = p.patterns[0].id;
+  applyOps(p, A.placePattern(p, { pattern: pat, track: 1, bar: 17, bars: 4 }).ops);
+  applyOps(p, A.placePattern(p, { pattern: pat, track: 1, bar: 21, bars: 4 }).ops);
+  applyOps(p, S.editClips(p, { track: 1, fromBar: 17, toBar: 24, mute: true }).ops);
+  const bar = 4 * 96;
+  assert.deepEqual(p.clips.map((c) => c.pos / bar + 1), [17, 21], 'continuam no lugar');
+  assert.ok(p.clips.every((c) => c.muted));
+  applyOps(p, S.editClips(p, { track: 1, moveToBar: 33 }).ops);
+  assert.deepEqual(p.clips.map((c) => c.pos / bar + 1), [33, 37]);
+});

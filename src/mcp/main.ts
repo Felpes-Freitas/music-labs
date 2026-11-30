@@ -589,12 +589,12 @@ tool(
 
 tool(
   'edit_clips',
-  'Edita clipes da playlist (patterns, áudios, automações), escolhidos por clipIds ou filtro (track, fromBar/toBar, pattern, kind, automation). Mover: moveBars/moveTracks (relativo) ou toBar/toTrack (o primeiro do grupo vai para lá). lengthBars: novo tamanho. trimStartBars: corta (>0) ou estende (<0) o começo sem deslocar o conteúdo. mute, gainDb e insert (áudio). duplicate: {times, toBar?, toTrack?} cópias logo depois do grupo (ou a partir de toBar). remove: apaga.',
+  'Edita clipes da playlist (patterns, áudios, automações), escolhidos por clipIds ou filtro (track, fromBar/toBar = trecho onde os clipes COMEÇAM; só filtram, nunca movem). Mover: moveBars/moveTracks (relativo) ou moveToBar/toTrack (o primeiro do grupo vai para lá). lengthBars: novo tamanho. trimStartBars: corta (>0) ou estende (<0) o começo sem deslocar o conteúdo. mute, gainDb e insert (áudio). duplicate: {times, toBar?, toTrack?} cópias logo depois do grupo (ou a partir de toBar). remove: apaga.',
   {
     ...clipFilter,
     moveBars: z.number().optional(),
     moveTracks: z.number().optional(),
-    toBar: z.number().optional(),
+    moveToBar: z.number().optional().describe('mover o grupo para este compasso (toBar é só filtro)'),
     toTrack: z.number().optional(),
     lengthBars: z.number().optional(),
     trimStartBars: z.number().optional(),

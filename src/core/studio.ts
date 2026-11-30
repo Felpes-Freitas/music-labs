@@ -185,7 +185,12 @@ export function editClips(
   a: ClipFilter & {
     moveBars?: number;
     moveTracks?: number;
-    toBar?: number;
+    /**
+     * Mover o grupo para este compasso (o primeiro clipe vai para lá). Não confundir com
+     * `toBar` do filtro (fim do trecho): antes os dois eram o mesmo campo e filtrar "17 a 24"
+     * movia os clipes para o compasso 24.
+     */
+    moveToBar?: number;
     toTrack?: number;
     lengthBars?: number;
     trimStartBars?: number;
@@ -202,7 +207,7 @@ export function editClips(
   if (a.remove) return { ops: clips.map((c) => rem(['clips', c.id])), result: { removed: clips.length } };
   const minPos = Math.min(...clips.map((c) => c.pos));
   const minTrack = Math.min(...clips.map((c) => c.track));
-  const dt = a.toBar !== undefined ? Math.round((a.toBar - 1) * bar) - minPos : Math.round((a.moveBars ?? 0) * bar);
+  const dt = a.moveToBar !== undefined ? Math.round((a.moveToBar - 1) * bar) - minPos : Math.round((a.moveBars ?? 0) * bar);
   const dtr = a.toTrack !== undefined ? a.toTrack - 1 - minTrack : (a.moveTracks ?? 0);
   if (minPos + dt < 0) throw new Error('O grupo ficaria antes do compasso 1');
   if (minTrack + dtr < 0) throw new Error('O grupo ficaria acima da track 1');
