@@ -1,4 +1,5 @@
 import { PAD_COUNT, padKey, padNote } from '../core/pads';
+import { toggleTool } from './tools';
 import { padHit } from './ui/PadsPanel';
 import { rgbKey, rgbKeysReleased } from './rgb';
 import { musicKey, noteOfKey } from './pianokeys';
@@ -85,9 +86,9 @@ function onKeyDown(e: KeyboardEvent) {
   if (e.key === 'F7') return (e.preventDefault(), openWindow('piano', true));
   if (e.key === 'F8') return (e.preventDefault(), openWindow('browser', true));
   if (e.key === 'F9') return (e.preventDefault(), openWindow('mixer', true));
-  if (e.key === 'F10') return (e.preventDefault(), openWindow('amp', true));
-  if (e.key === 'F11') return (e.preventDefault(), openWindow('tune', true));
-  if (e.key === 'F12') return (e.preventDefault(), openWindow('stitch', true));
+  if (e.key === 'F10') return (e.preventDefault(), toggleTool('amp'));
+  if (e.key === 'F11') return (e.preventDefault(), toggleTool('tune'));
+  if (e.key === 'F12') return (e.preventDefault(), toggleTool('stitch'));
   if (ctrl || e.altKey) return;
   if (k === 'l' && !e.repeat) return setMode(state.mode === 'pattern' ? 'song' : 'pattern');
   // oitava do teclado: Page Down / Page Up (o - e o = agora são notas)

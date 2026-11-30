@@ -5,6 +5,8 @@
 // descendo, toca cada um por onde passa). Usado no "+ Canal" do rack, no "Substituir
 // instrumento" e no "Inserir instrumento" da área selecionada da playlist.
 
+import type { ToolKind } from '../core/model';
+import { TOOL_LABEL, TOOL_HINT } from '../core/toolchan';
 import type { InstrumentType } from '../core/model';
 import { INSTRUMENTS, PRESETS } from '../core/registry';
 import type { MenuItem } from './ui/widgets';
@@ -73,6 +75,8 @@ export interface AddHandlers {
   native: (t: InstrumentType) => void;
   preset: (name: string) => void;
   sample: (path: string, name: string) => void;
+  /** Ferramentas como canais (Amp, Melodify, Stitcher); sem isto elas não aparecem no menu. */
+  tool?: (t: ToolKind) => void;
 }
 
 const byName = (a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label, 'pt', { numeric: true });
@@ -82,7 +86,12 @@ export function instrumentMenu(lib: Lib | null, h: AddHandlers): MenuItem[] {
     {
       label: 'Music Labs',
       hint: 'Instrumentos nativos',
-      sub: (Object.keys(INSTRUMENTS) as InstrumentType[]).filter((t) => t !== 'audio').map((t) => ({ label: INSTRUMENTS[t].label, hint: INSTRUMENTS[t].description, run: () => h.native(t) })),
+      sub: [
+        ...(Object.keys(INSTRUMENTS) as InstrumentType[]).filter((t) => t !== 'audio').map((t) => ({ label: INSTRUMENTS[t].label, hint: INSTRUMENTS[t].description, run: () => h.native(t) })),
+        ...(h.tool
+          ? [{ sep: true, label: '' }, ...(['amp', 'tune', 'stitch'] as ToolKind[]).map((t) => ({ label: TOOL_LABEL[t], hint: TOOL_HINT[t], run: () => h.tool!(t) }))]
+          : []),
+      ],
     },
   ];
   // presets agrupados pelo instrumento de base

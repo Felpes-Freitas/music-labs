@@ -8,6 +8,7 @@ import { set } from '../../core/ops';
 import { edit, previewEdit, openWindow, useApp } from '../state';
 import { Knob, dbFmt, panFmt } from './widgets';
 import { ChannelFx } from './ChannelFx';
+import { followsTranspose, transposeDefault } from '../../core/transpose';
 
 export function ChannelMix({ ch }: { ch: Channel }) {
   const p = useApp().project;
@@ -31,8 +32,24 @@ export function ChannelMix({ ch }: { ch: Channel }) {
         <button onClick={() => openWindow('mixer')} data-hint="Abrir o mixer (F9)">
           Abrir mixer
         </button>
+        <TransposeToggle ch={ch} />
       </div>
       <ChannelFx ch={ch} />
     </div>
+  );
+}
+
+/** Este canal muda de tom com o knob "Tom" da barra de cima (tom geral da música)? */
+export function TransposeToggle({ ch }: { ch: Channel }) {
+  const on = followsTranspose(ch);
+  const def = transposeDefault(ch);
+  return (
+    <label
+      class="chk transpose-toggle"
+      data-hint={`Acompanha o tom geral da música (knob "Tom" da barra de cima). Padrão deste canal: ${def ? 'acompanha' : 'não acompanha (bateria/percussão)'}`}
+    >
+      <input type="checkbox" checked={on} onChange={() => edit([set(['channels', ch.id, 'ignoreTranspose'], on === def ? on : undefined)])} />
+      Segue o tom geral
+    </label>
   );
 }

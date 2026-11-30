@@ -7,7 +7,9 @@
 // para corrigir) e embaixo a lista dos áudios, cada um com a sua cor.
 
 import { useEffect, useReducer, useRef, useState } from 'preact/hooks';
-import { useApp, state, toast, setHint, edit } from '../state';
+import { useApp, state, toast, setHint, edit, act, openWindow } from '../state';
+import { addToolChannel, toolLinked, toolOf } from '../../core/toolchan';
+import { clearToolRecording } from '../tools';
 import { set } from '../../core/ops';
 import type { StitchSession } from '../../core/model';
 import { audio } from '../audio';
@@ -102,8 +104,39 @@ function persist() {
     const json = JSON.stringify(ses);
     if (json === savedJson) return;
     savedJson = json;
-    edit([set(['stitch'], ses)], 'Stitcher');
+    // sem canal e sem sessão: nada a guardar (não cria um Stitcher vazio no rack)
+    if (!ses && !stitchChannel) return;
+    const ch = stitchChannel ?? ensureStitchChannel();
+    if (!ch) return;
+    edit([set(['channels', ch, 'stitch'], ses)], 'Stitcher');
   }, 350);
+}
+
+/** Canal Stitcher do rack aberto na janela: a sessão, os takes gravados e o resultado ficam nele. */
+let stitchChannel: string | null = null;
+
+/** Abre o canal Stitcher do rack (a sessão dele). */
+export function openStitchChannel(chId: string) {
+  if (stitchChannel !== chId) {
+    stitchChannel = chId;
+    savedJson = '\u0000'; // força carregar a sessão deste canal
+    adopt(state.project.channels.find((c) => c.id === chId)?.stitch ?? null);
+  }
+  openWindow('stitch');
+}
+
+/** Sem canal aberto (ex.: "Abrir no Stitcher" de um áudio): usa um canal Stitcher livre ou cria um. */
+function ensureStitchChannel(): string | null {
+  const p = state.project;
+  if (stitchChannel && p.channels.some((c) => c.id === stitchChannel)) return stitchChannel;
+  const free = p.channels.find((c) => toolOf(c) === 'stitch' && !toolLinked(p, c));
+  if (free) {
+    stitchChannel = free.id;
+    return free.id;
+  }
+  const r = act(addToolChannel, { tool: 'stitch' });
+  stitchChannel = r ? (r as { id: string }).id : null;
+  return stitchChannel;
 }
 
 /** O projeto trouxe outra sessão (abriu um projeto, desfez/refez): carrega. */
@@ -243,6 +276,7 @@ async function analyze() {
 
 /** Adiciona áudios da lista do projeto. */
 export function addStitchAudios(newIds: string[]) {
+  ensureStitchChannel();
   // a análise roda pelo efeito que observa a lista (StitchWindow)
   ids = [...new Set([...ids, ...newIds])];
   changed();
@@ -275,7 +309,7 @@ async function toggleRec() {
     recording = false;
     changed();
     try {
-      const id = await finishToolRecording('Take');
+      const id = await finishToolRecording('Take', ensureStitchChannel());
       if (id) addStitchAudios([id]);
       else toast('Gravação curta demais');
     } catch (e) {
@@ -307,7 +341,7 @@ async function openPiece(si: number) {
   try {
     const name = `${nameOf(sg.take)} · trecho ${si + 1}`;
     const path = await saveWav(L, R, sr, name);
-    const id = addToPool(path, name, ids[sg.take]);
+    const id = addToPool(path, name, ids[sg.take], stitchChannel);
     sg.piece = { id, start: tk.offset + a / sr };
     pieceAudio.set(id, { path, ch: [L, R] });
     changed();
@@ -367,7 +401,7 @@ async function saveResult() {
   const n = poolItems().filter((a) => a.name.startsWith('Costura')).length + 1;
   const name = `Costura ${n}`;
   const path = await saveWav(final.L, final.R, sr, name);
-  savedId = addToPool(path, name);
+  savedId = addToPool(path, name, undefined, stitchChannel);
   return savedId;
 }
 
@@ -383,9 +417,10 @@ export function StitchWindow() {
   // áudios apagados da lista saem do Stitcher; áudios trocados (editados) são reanalisados
   // projeto aberto / desfazer: a sessão guardada manda
   const open = s.windows.stitch.open;
+  const bound = stitchChannel ? s.project.channels.find((c) => c.id === stitchChannel) : undefined;
   useEffect(() => {
-    if (open) adopt(s.project.stitch);
-  }, [JSON.stringify(s.project.stitch ?? null), open]);
+    if (open) adopt(bound?.stitch ?? null);
+  }, [JSON.stringify(bound?.stitch ?? null), open, stitchChannel]);
   const sig = ids.map((id) => poolItem(id)?.path ?? '-').join('|');
   useEffect(() => {
     analyze();
@@ -410,7 +445,7 @@ export function StitchWindow() {
     busy = `Importando ${files.length} ${files.length > 1 ? 'áudios' : 'áudio'}…`;
     changed();
     try {
-      addStitchAudios(await importToPool(files));
+      addStitchAudios(await importToPool(files, ensureStitchChannel()));
     } catch (err) {
       busy = '';
       changed();
@@ -439,7 +474,7 @@ export function StitchWindow() {
   };
   const dur = plan ? plan.end - plan.start : 0;
   return (
-    <Win id="stitch" title="Stitcher" icon="stitch" minW={680} minH={360}>
+    <Win id="stitch" title={bound ? <>Stitcher · <span class="dim">{bound.name}</span></> : 'Stitcher'} icon="stitch" minW={680} minH={360}>
       <div
         class={`tool ${recording ? 'recording' : ''}`}
         onDragOver={(e) => acceptsAudio(e) && (e.preventDefault(), (e.currentTarget as HTMLElement).classList.add('dropping'))}
@@ -450,7 +485,8 @@ export function StitchWindow() {
           e.preventDefault();
           e.stopPropagation();
           try {
-            addStitchAudios((await droppedAudio(e)).map((p) => addToPool(p)));
+            const chId = ensureStitchChannel();
+            addStitchAudios((await droppedAudio(e)).map((p) => addToPool(p, undefined, undefined, chId)));
           } catch (err) {
             toast(`Stitcher: ${(err as Error).message}`);
           }
@@ -511,6 +547,11 @@ export function StitchWindow() {
           <button class="tool-main" disabled={!final} onClick={send} data-hint="Guarda o resultado no projeto e coloca na playlist">
             <Icon name="playlist" size={13} /> Enviar para a playlist
           </button>
+          {bound && toolLinked(s.project, bound) && (
+            <button class="danger" disabled={recording} onClick={() => clearToolRecording(bound.id)} data-hint="Apaga a sessão deste Stitcher (os takes gravados aqui, a costura e os clipes dela na playlist); o canal fica livre para gravar de novo">
+              <Icon name="trash" size={13} /> Excluir gravação
+            </button>
+          )}
           <button class={`gear-btn ${gear ? 'on' : ''}`} disabled={!ids.length} onClick={() => setGear(!gear)} data-hint="Configurações dos áudios: volume, pan, insert do mixer e efeitos (o mesmo canal do rack)">
             <Icon name="settings" size={13} />
           </button>

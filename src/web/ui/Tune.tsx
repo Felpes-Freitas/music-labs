@@ -22,6 +22,8 @@ import { poolItems, poolItem, addToPool, commitEdit, hasEdits, editsOn, toggleEd
 import { getPref, setPref } from '../prefs';
 import { LiveCapture } from './LiveCapture';
 import { ChannelMix } from './ChannelMix';
+import { channelAudios, mainAudio, toolLinked, toolOf } from '../../core/toolchan';
+import { clearToolRecording } from '../tools';
 
 interface Doc {
   id: string; // áudio da lista
@@ -52,12 +54,36 @@ let preview: { stop: () => void; pos: () => number } | null = null;
 const listeners = new Set<() => void>();
 const changed = () => listeners.forEach((l) => l());
 
+/**
+ * Canal Melodify do rack aberto na janela (null = editando o áudio de outro canal). A
+ * gravação e os arquivos abertos ficam nele.
+ */
+let tuneChannel: string | null = null;
+
+/** Abre o canal Melodify do rack: o áudio dele, ou vazio para gravar/abrir um. */
+export function openTuneChannel(chId: string) {
+  const p = state.project;
+  const ch = p.channels.find((c) => c.id === chId);
+  if (!ch) return;
+  tuneChannel = ch.id;
+  const main = mainAudio(p, ch);
+  if (main) return void openTuneAudio(main.id);
+  openWindow('tune');
+  stopPreview();
+  doc = null;
+  sel = -1;
+  loading = '';
+  changed();
+}
+
 /** Abre um áudio da lista no Melodify. */
 export async function openTuneAudio(id: string, opts: { inPlace?: boolean; clip?: string } = {}) {
   openWindow('tune');
   tuneClip = opts.clip ?? null;
   const it = poolItem(id);
   if (!it) return;
+  // áudio de um canal Melodify: a janela fica nesse canal; de outro canal, edita o áudio dele
+  tuneChannel = toolOf(state.project.channels.find((c) => c.id === it.channel)) === 'tune' ? it.channel! : null;
   // reabrir o mesmo áudio (ex.: depois de aplicar) mantém o modo; outro áudio usa o pedido
   if (doc?.id !== id || opts.inPlace !== undefined) inPlace = !!opts.inPlace;
   stopPreview();
@@ -189,7 +215,7 @@ async function toggleRec() {
     recording = false;
     changed();
     try {
-      const id = await finishToolRecording('Melodify');
+      const id = await finishToolRecording('Melodify', tuneChannel);
       if (id) openTuneAudio(id);
       else toast('Gravação curta demais');
     } catch (e) {
@@ -215,10 +241,21 @@ export function TuneWindow() {
     listeners.add(force as () => void);
     return () => void listeners.delete(force as () => void);
   }, []);
-  const items = poolItems(s.project);
+  // canal Melodify do rack: a lista mostra só os áudios dele (o gravado e as variantes)
+  const bound = tuneChannel ? s.project.channels.find((c) => c.id === tuneChannel) : undefined;
+  if (tuneChannel && !bound) tuneChannel = null;
+  const items = bound ? channelAudios(s.project, bound.id) : poolItems(s.project);
   const cur = doc ? poolItem(doc.id) : undefined;
+  // a gravação foi excluída (ou desfeita): volta a ficar vazio
+  useEffect(() => {
+    if (doc && !cur) {
+      stopPreview();
+      doc = null;
+      changed();
+    }
+  }, [!!cur]);
   // canal de áudio do rack deste áudio (aba de configurações)
-  const curCh = cur?.channel ? s.project.channels.find((c) => c.id === cur.channel) : undefined;
+  const curCh = cur?.channel ? s.project.channels.find((c) => c.id === cur.channel) : bound;
   const [gear, setGear] = useState(false);
   // o áudio foi trocado por fora (restaurado, editado em outro lugar): recarrega
   useEffect(() => {
@@ -240,7 +277,7 @@ export function TuneWindow() {
   const openFiles = async (files: File[]) => {
     if (!files.length) return;
     try {
-      const ids = await importToPool(files);
+      const ids = await importToPool(files, tuneChannel);
       openTuneAudio(ids[0]);
     } catch (err) {
       toast(`Melodify: ${(err as Error).message}`);
@@ -264,7 +301,7 @@ export function TuneWindow() {
   );
 
   return (
-    <Win id="tune" title="Melodify" icon="tune" tools={tools} minW={640} minH={340}>
+    <Win id="tune" title={bound ? <>Melodify · <span class="dim">{bound.name}</span></> : 'Melodify'} icon="tune" tools={tools} minW={640} minH={340}>
       <div
         class={`tool ${recording ? 'recording' : ''}`}
         onDragOver={(e) => acceptsAudio(e) && (e.preventDefault(), (e.currentTarget as HTMLElement).classList.add('dropping'))}
@@ -276,7 +313,7 @@ export function TuneWindow() {
           e.stopPropagation();
           try {
             const paths = await droppedAudio(e);
-            if (paths.length) openTuneAudio(addToPool(paths[0]));
+            if (paths.length) openTuneAudio(addToPool(paths[0], undefined, undefined, tuneChannel));
           } catch (err) {
             toast(`Melodify: ${(err as Error).message}`);
           }
@@ -378,6 +415,11 @@ export function TuneWindow() {
             <Icon name="playlist" size={13} /> Enviar para a playlist
           </button>
           <span class="tool-info">{cur ? `${cur.name}${cur.variantOf ? ' · variante' : ''}${cur.path !== cur.original ? ' · editado' : ''}` : ''}</span>
+          {bound && toolLinked(s.project, bound) && (
+            <button class="danger" disabled={recording} onClick={() => clearToolRecording(bound.id)} data-hint="Apaga o áudio deste Melodify (e as variantes e clipes dele na playlist); o canal fica livre para gravar de novo">
+              <Icon name="trash" size={13} /> Excluir gravação
+            </button>
+          )}
           <button class={`gear-btn ${gear ? 'on' : ''}`} disabled={!curCh} onClick={() => setGear(!gear)} data-hint="Configurações do áudio: volume, pan, insert do mixer e efeitos (o mesmo canal do rack)">
             <Icon name="settings" size={13} />
           </button>
@@ -391,7 +433,7 @@ export function TuneWindow() {
         ) : loading ? (
           <div class="tool-empty">{loading}</div>
         ) : !doc ? (
-          <div class="tool-empty">Grave aqui, escolha um áudio do projeto acima, abra um arquivo ou arraste um áudio para esta janela.</div>
+          <div class="tool-empty">{bound ? `${bound.name} está livre: grave aqui, abra um arquivo ou arraste um áudio para esta janela. O áudio fica neste canal do rack.` : 'Grave aqui, escolha um áudio do projeto acima, abra um arquivo ou arraste um áudio para esta janela.'}</div>
         ) : (
           <NotesCanvas />
         )}

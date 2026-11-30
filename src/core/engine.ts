@@ -9,6 +9,7 @@ import { Fx, FxContext, createEffect } from './effects.js';
 import { PitchShifter, panGains } from './dsp.js';
 import { ANALYZER_SIZE, analyzeSpectrum } from './analyzer.js';
 import { ampLive, rawOf } from './reamp.js';
+import { followsTranspose, projectTranspose, TRANSPOSE_MAX, TRANSPOSE_MIN } from './transpose.js';
 
 export const BLOCK = 128;
 
@@ -64,6 +65,8 @@ export interface EngineStatus {
   countIn: number;
   /** Andamento tocando agora (muda com automação de BPM). */
   bpm?: number;
+  /** Tom geral tocando agora (muda com automação do tom). */
+  transpose?: number;
   /** Quantas vezes o loop recomeçou desde o play (a gravação usa para trocar de track). */
   loops: number;
   /** Número do play (ver Engine.play). */
@@ -120,6 +123,7 @@ export class Engine {
 
   setProject(p: Project) {
     this.project = p;
+    this.curTranspose = this.transposeAt(p);
     const seen = new Set<string>();
     for (const ch of p.channels) {
       seen.add(ch.id);
@@ -260,6 +264,26 @@ export class Engine {
   /** Andamento usado no último bloco (com automação de BPM). */
   curBpm = 120;
   /** BPM agora: o clipe de automação de BPM que está tocando, se houver. */
+  /** Tom geral do bloco (semitons): automação do tom (song) ou o do projeto. */
+  curTranspose = 0;
+  private transposeAt(p: Project) {
+    const base = projectTranspose(p);
+    if (!this.playing || this.mode !== 'song' || this.preroll > 0) return base;
+    for (const c of p.clips) {
+      if (c.kind !== 'auto' || c.muted || p.tracks[c.track]?.mute || !c.target || c.target.path.length !== 1 || c.target.path[0] !== 'transpose') continue;
+      if (this.tick < c.pos || this.tick >= c.pos + c.len) continue;
+      const v = autoValue(c, this.tick - c.pos);
+      if (v !== null) return Math.max(TRANSPOSE_MIN, Math.min(TRANSPOSE_MAX, v));
+    }
+    return base;
+  }
+  /** Semitons inteiros e afinação fina (semitons) que o tom geral soma às notas do canal. */
+  private shiftOf(ch: Channel): [number, number] {
+    const t = this.curTranspose;
+    if (!t || !followsTranspose(ch)) return [0, 0];
+    const semi = Math.round(t);
+    return [semi, t - semi];
+  }
   private bpmAt(p: Project) {
     if (!this.playing || this.mode !== 'song' || this.preroll > 0) return p.bpm;
     for (const c of p.clips) {
@@ -324,11 +348,18 @@ export class Engine {
     if (!c || !ch) return;
     this.choke(ch, c);
     const gate = gateTicks === null ? 1e12 : this.ticksToFrames(gateTicks);
-    c.inst.noteOn({ key: key + ch.pitch, vel, gate, pan: 0, detune: detuneFor(ch) });
+    const [semi, frac] = this.shiftOf(ch);
+    const real = key + ch.pitch + semi;
+    // o liveOff solta a mesma tecla mesmo que o tom geral mude no meio
+    this.liveKeys.set(`${channelId}:${key}`, real);
+    c.inst.noteOn({ key: real, vel, gate, pan: 0, detune: detuneFor(ch, frac) });
     c.quiet = 0;
     this.flashes.add(channelId);
     if (channelId === this.watched) this.lit.set(key, gateTicks === null ? Infinity : gate);
   }
+
+  /** Tecla que soou de verdade em cada nota ao vivo ("canal:tecla"). */
+  private liveKeys = new Map<string, number>();
 
   /** Canal cujas teclas acesas vão no status (o que está aberto na tela). */
   watch(channelId: string | null) {
@@ -339,7 +370,10 @@ export class Engine {
     const c = this.channels.get(channelId);
     const ch = this.project?.channels.find((x) => x.id === channelId);
     if (!c || !ch) return;
-    for (const v of (c.inst as any).voices) if (v.key === key + ch.pitch && v.gate > 1e9) {
+    const id = `${channelId}:${key}`;
+    const real = this.liveKeys.get(id) ?? key + ch.pitch;
+    this.liveKeys.delete(id);
+    for (const v of (c.inst as any).voices) if (v.key === real && v.gate > 1e9) {
       v.gate = 0;
       v.release();
     }
@@ -390,12 +424,13 @@ export class Engine {
       for (const [chId, notes] of Object.entries(pat.notes)) {
         const ch = p.channels.find((c) => c.id === chId);
         if (!ch || ch.mute) continue;
+        const semi = this.shiftOf(ch)[0];
         for (const n of notes) {
           if (n.mute) continue;
           const t = swingTick(n.pos);
           if (t >= from && t < to) {
             const abs = base + t;
-            out.push({ ch: chId, frame: frameAt(abs), key: n.key + ch.pitch, played: n.key, vel: n.vel, gateTicks: Math.min(n.len, clipEnd - abs), pan: n.pan ?? 0, slide: n.slide });
+            out.push({ ch: chId, frame: frameAt(abs), key: n.key + ch.pitch + semi, played: n.key, vel: n.vel, gateTicks: Math.min(n.len, clipEnd - abs), pan: n.pan ?? 0, slide: n.slide });
           }
         }
       }
@@ -438,6 +473,7 @@ export class Engine {
     // andamento do bloco: automação de BPM (song) ou o do projeto
     const bpm = this.bpmAt(p);
     this.curBpm = bpm;
+    this.curTranspose = this.transposeAt(p);
     const tps = (bpm * PPQ) / (60 * this.sr); // ticks por amostra
     const events: Ev[] = [];
     const beatAtStart = this.tick / PPQ;
@@ -542,8 +578,13 @@ export class Engine {
       if (!st) continue;
       const evs = byCh.get(ch.id);
       const fxOn = (ch.effects ?? []).some((e) => e.enabled);
-      const fine = ch.fine ?? 0;
-      const stretch = ch.type === 'sampler' && (ch.pitchMode ?? 'stretch') === 'stretch' && Math.abs(fine) > 0.5;
+      const [, frac] = this.shiftOf(ch);
+      const fine = (ch.fine ?? 0) + frac * 100;
+      // sampler "preservar andamento": o ajuste fino (e os cents do tom geral) pelo pitch shifter;
+      // canal de áudio: o tom geral inteiro pelo pitch shifter (a duração não muda)
+      const shiftSemis = ch.type === 'audio' ? this.shiftOf(ch)[0] + frac : 0;
+      const stretch = (ch.type === 'sampler' && (ch.pitchMode ?? 'stretch') === 'stretch' && Math.abs(fine) > 0.5) || Math.abs(shiftSemis) > 0.005;
+      const ratio = ch.type === 'audio' ? Math.pow(2, shiftSemis / 12) : Math.pow(2, fine / 1200);
       // Sem notas e sem voz soando: só continua se houver cauda de efeito por terminar.
       this.applyChannelAuto(ch, st);
       // canal de áudio: o som são os clipes dele na playlist que caem neste bloco
@@ -589,16 +630,16 @@ export class Engine {
           pos = e.frame;
           this.choke(ch, st);
           const gate = Math.max(1, Math.round(e.gateTicks / tps));
-          st.inst.noteOn({ key: e.key, vel: e.vel, gate, pan: e.pan, slide: e.slide, detune: detuneFor(ch) });
+          st.inst.noteOn({ key: e.key, vel: e.vel, gate, pan: e.pan, slide: e.slide, detune: detuneFor(ch, frac) });
           this.flashes.add(ch.id);
           if (ch.id === this.watched) this.lit.set(e.played, Math.max(this.lit.get(e.played) ?? 0, e.frame + gate));
         }
       }
       st.inst.render(st.L, st.R, pos, n);
-      // Ajuste fino do sampler sem mudar o andamento.
+      // Ajuste fino do sampler / tom geral do áudio, sem mudar o andamento.
       if (stretch) {
-        if (!st.shifter) st.shifter = new PitchShifter(this.sr);
-        st.shifter.process(st.L, st.R, 0, n, Math.pow(2, fine / 1200));
+        if (!st.shifter) st.shifter = new PitchShifter(this.sr, ch.type === 'audio' ? 60 : 40);
+        st.shifter.process(st.L, st.R, 0, n, ratio);
       } else st.shifter = null;
       // Analisador do canal aberto na tela (som do instrumento, antes dos efeitos).
       if (ch.id === this.watched) {
@@ -787,7 +828,7 @@ export class Engine {
     const spectrum = this.watched && this.scopeFresh ? analyzeSpectrum(this.scope, this.scopeW, this.sr) : null;
     this.scopeFresh = false;
     const countIn = this.playing && this.preroll > 0 ? Math.ceil((this.preroll - this.prerollPos) / PPQ) : 0;
-    return { playing: this.playing, mode: this.mode, patternId: this.patternId, tick: this.tick, meters, gr, activeChannels: active, lit: [...this.lit.keys()], spectrum, bpm: this.curBpm, countIn, countInTicks: this.playing && this.preroll > 0 ? this.preroll - this.prerollPos : 0, loops: this.loops, playId: this.playId };
+    return { playing: this.playing, mode: this.mode, patternId: this.patternId, tick: this.tick, meters, gr, activeChannels: active, lit: [...this.lit.keys()], spectrum, bpm: this.curBpm, transpose: this.curTranspose, countIn, countInTicks: this.playing && this.preroll > 0 ? this.preroll - this.prerollPos : 0, loops: this.loops, playId: this.playId };
   }
 
   insertStats(): InsertStats[] {
@@ -807,10 +848,13 @@ function ampKey(chain: { id?: string }[], i: number): string {
   return id && chain.findIndex((e) => e.id === id) === i ? id : `#${i}`;
 }
 
-/** Afinação fina por nota: no sampler em modo "preservar andamento" quem afina é o pitch shifter do canal. */
-function detuneFor(ch: Channel): number {
+/**
+ * Afinação fina por nota (semitons), com os cents do tom geral (frac): no sampler em modo
+ * "preservar andamento" quem afina é o pitch shifter do canal.
+ */
+function detuneFor(ch: Channel, frac = 0): number {
   if (ch.type === 'sampler' && (ch.pitchMode ?? 'stretch') === 'stretch') return 0;
-  return (ch.fine ?? 0) / 100;
+  return (ch.fine ?? 0) / 100 + frac;
 }
 
 /** Ordem de processamento: fontes de sidechain e inserts roteados antes do destino; master por último. */

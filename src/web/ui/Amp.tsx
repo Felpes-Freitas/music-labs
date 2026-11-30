@@ -14,6 +14,8 @@ import { getPref, setPref, usePref } from '../prefs';
 import { Win, Knob, ContextMenu, fmt } from './widgets';
 import { Icon } from './icons';
 import { reampChannel, reampBusy, closeAmpReamp } from '../reamp';
+import { toolLinked } from '../../core/toolchan';
+import { clearToolRecording } from '../tools';
 import { ampSig, ampAutomated, ampParamPath } from '../../core/reamp';
 import { set as setOp } from '../../core/ops';
 import { edit, previewEdit } from '../state';
@@ -152,8 +154,33 @@ const listeners = new Set<() => void>();
 let tunerOpen = false;
 const liveChain = () => (tunerOpen ? [] : amp.chain);
 
+/** Canal Amp livre que o amp ao vivo está editando (os pedais ficam salvos nele). */
+let boundFree: string | null = null;
+/** Último estado dos pedais escrito no canal (ou lido dele), em JSON. */
+let boundJson = '';
+let boundTimer = 0;
+const ampJson = (chain: AmpFx[], outGainDb: number) => JSON.stringify({ chain, outGainDb });
+let boundPending: string | null = null;
+/** Grava os pedais do amp ao vivo no canal livre (já, sem esperar o atraso). */
+function flushBound() {
+  clearTimeout(boundTimer);
+  const id = boundPending;
+  boundPending = null;
+  if (!id || !state.project.channels.some((c) => c.id === id)) return;
+  const json = ampJson(amp.chain, amp.outGain);
+  if (json === boundJson) return;
+  boundJson = json;
+  edit([setOp(['channels', id, 'amp'], { chain: JSON.parse(JSON.stringify(amp.chain)), outGainDb: amp.outGain })], 'Amp');
+}
+
 function commit() {
   setPref('amp', amp);
+  // amp do rack (livre): os pedais ficam no canal, com um pequeno atraso (um passo de desfazer)
+  if (boundFree) {
+    clearTimeout(boundTimer);
+    boundPending = boundFree;
+    boundTimer = window.setTimeout(flushBound, 400);
+  }
   audio.configAmp({ chain: liveChain(), inGain: amp.inGain, outGain: amp.outGain, pick: amp.pick, bpm: state.project.bpm });
   // com o retorno nativo, o do navegador fica mudo (só serve para o visualizador)
   audio.setAmpMonitor(amp.monitor && !(amp.native && nativeOk));
@@ -197,7 +224,9 @@ const BLOCKS = [128, 256, 512, 1024];
 const ampBlock = (b: number) => BLOCKS.find((x) => x >= b) ?? 1024;
 
 /** Amp em uso (janela aberta ouvindo o retorno ou com o afinador): a tela não deve apagar. */
-export const ampInUse = () => ampOpen && !reampChannel && (amp.monitor || tunerOpen);
+export const ampInUse = () => ampOpen && !reampOn && (amp.monitor || tunerOpen);
+/** A janela está mostrando o reamp de uma gravação (não o amp ao vivo). */
+let reampOn = false;
 
 export function AmpWindow() {
   const s = useApp();
@@ -216,8 +245,30 @@ export function AmpWindow() {
     return () => void listeners.delete(force as () => void);
   }, []);
   // liga a entrada quando a janela abre (e quando muda a entrada); desliga ao fechar
-  // editando os pedais de uma gravação (reamp)
-  const rch = reampChannel ? s.project.channels.find((c) => c.id === reampChannel && c.amp) : undefined;
+  // o canal Amp do rack aberto: ligado a uma gravação = reamp; livre = amp ao vivo (grava nele)
+  const bch = reampChannel ? s.project.channels.find((c) => c.id === reampChannel) : undefined;
+  const rch = bch?.amp && toolLinked(s.project, bch) ? bch : undefined;
+  const free = open && bch && !rch ? bch : undefined;
+  reampOn = !!rch;
+  useEffect(() => {
+    // trocou de canal (ou fechou): o que estava pendente vai para o canal anterior
+    if (boundPending && boundPending !== free?.id) flushBound();
+    boundFree = free?.id ?? null;
+    if (!free) return;
+    if (!free.amp) {
+      // canal novo: começa com os pedais do último amp
+      boundJson = '';
+      commit();
+      return;
+    }
+    // o canal mudou por fora (desfazer, MCP, outro canal): o amp ao vivo adota os pedais dele
+    const json = ampJson(free.amp.chain as AmpFx[], free.amp.outGainDb ?? 0);
+    if (json === boundJson) return;
+    boundJson = json;
+    amp.chain = JSON.parse(JSON.stringify(free.amp.chain));
+    amp.outGain = free.amp.outGainDb ?? 0;
+    commit();
+  }, [free?.id, free ? JSON.stringify(free.amp ?? null) : '']);
   useEffect(() => {
     ampOpen = open;
     if (!open) {
@@ -228,7 +279,7 @@ export function AmpWindow() {
       return;
     }
     // editando uma gravação: a entrada da guitarra fica desligada
-    if (reampChannel) {
+    if (rch) {
       audio.stopAmp();
       setOn(false);
       return;
@@ -281,6 +332,7 @@ export function AmpWindow() {
       outGainDb: amp.outGain,
       pick: amp.pick,
       smart: amp.smart ? { marginDb: amp.marginDb, holdSec: amp.holdSec, thresholdDb: amp.thresholdDb, deviceId: amp.device || undefined } : null,
+      channel: bch?.id,
     }).then(() => emit());
   };
   const presetNames = [...Object.keys(PRESETS), ...Object.keys(userPresets())];
@@ -354,7 +406,7 @@ export function AmpWindow() {
 
   if (rch) return <ReampView ch={rch} />;
   return (
-    <Win id="amp" title="Amp" icon="guitar" tools={tools} minW={560} minH={300}>
+    <Win id="amp" title={bch ? <>Amp · <span class="dim">{bch.name}</span></> : 'Amp'} icon="guitar" tools={tools} minW={560} minH={300}>
       <div class="amp">
         <div class="amp-top">
           <button class={`amp-rec ${recording ? 'on' : ''}`} disabled={!on && !recording} onClick={rec} data-hint="Grava a guitarra direto na playlist, a partir da posição atual; os efeitos entram na gravação em alta qualidade">
@@ -889,12 +941,12 @@ function ReampView({ ch }: { ch: Channel }) {
                 <option value={n}>{n}</option>
               ))}
             </select>
-            <button onClick={() => edit([setOp([...path, 'chain'], amp.chain.map((x) => ({ ...x, id: uid('a'), params: { ...x.params } })))])} data-hint="Usar nesta gravação os pedais do amp ao vivo">
-              Usar os do amp ao vivo
+            <button onClick={() => edit([setOp([...path, 'chain'], amp.chain.map((x) => ({ ...x, id: uid('a'), params: { ...x.params } })))])} data-hint="Usar nesta gravação os pedais do último amp usado ao vivo">
+              Pedais do último amp
             </button>
           </div>
-          <button onClick={closeAmpReamp} data-hint="Voltar ao amp ao vivo (tocar e gravar)">
-            <Icon name="guitar" size={13} /> Amp ao vivo
+          <button class="danger" onClick={() => clearToolRecording(ch.id)} data-hint="Apaga esta gravação (os áudios e os clipes dela na playlist) e o amp fica livre para gravar de novo, com os mesmos pedais">
+            <Icon name="trash" size={13} /> Excluir gravação
           </button>
         </div>
         <Chain chain={a.chain} update={update} auto={(f, key, label) => ({ path: ampParamPath(ch.id, f.id, key), label: `${ch.name} · ${label}` })} />

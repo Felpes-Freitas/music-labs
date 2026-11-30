@@ -102,6 +102,8 @@ export function updateChannel(
     preset?: string;
     type?: InstrumentType;
     color?: string;
+    /** true = não muda com o tom geral; false = muda; null = volta ao padrão do tipo. */
+    ignoreTranspose?: boolean | null;
   },
 ): ActionResult {
   const ch = channelRef(p, a.channel);
@@ -110,6 +112,7 @@ export function updateChannel(
   if (a.root !== undefined) ops.push(set([...path, 'pitch'], 60 - parseNote(a.root)));
   if (a.fine !== undefined) ops.push(set([...path, 'fine'], Math.max(-100, Math.min(100, Number(a.fine)))));
   if (a.pitchMode !== undefined) ops.push(set([...path, 'pitchMode'], a.pitchMode));
+  if (a.ignoreTranspose !== undefined) ops.push(set([...path, 'ignoreTranspose'], a.ignoreTranspose === null ? undefined : a.ignoreTranspose));
   if (a.name !== undefined) ops.push(set([...path, 'name'], a.name));
   if (a.color !== undefined) ops.push(set([...path, 'color'], a.color));
   if (a.volumeDb !== undefined) ops.push(set([...path, 'volume'], dbToGain(a.volumeDb)));
@@ -576,7 +579,7 @@ export function normalizedNow(p: Project, t: AutoTarget): number {
     if (Array.isArray(cur)) cur = typeof seg === 'number' ? cur[seg] : cur.find((x: any) => x?.id === seg) ?? cur[Number(seg)];
     else cur = cur?.[seg];
   }
-  const v = typeof cur === 'number' ? cur : t.min;
+  const v = typeof cur === 'number' ? cur : t.path.length === 1 && t.path[0] === 'transpose' ? 0 : t.min;
   return toNorm(t, v);
 }
 
@@ -706,8 +709,9 @@ export function removeEffect(p: Project, a: { insert: number | string; effect: s
   return { ops: [rem(['mixer', i, 'effects', fx.id])] };
 }
 
-export function setProjectProps(p: Project, a: { bpm?: number; swing?: number; name?: string; timeSig?: [number, number]; loopBars?: [number, number] | null }): ActionResult {
+export function setProjectProps(p: Project, a: { bpm?: number; swing?: number; name?: string; timeSig?: [number, number]; loopBars?: [number, number] | null; transpose?: number }): ActionResult {
   const ops: Op[] = [];
+  if (a.transpose !== undefined) ops.push(set(['transpose'], Math.max(-12, Math.min(12, Math.round(a.transpose * 100) / 100))));
   if (a.bpm !== undefined) ops.push(set(['bpm'], Math.max(20, Math.min(400, a.bpm))));
   if (a.swing !== undefined) ops.push(set(['swing'], Math.max(0, Math.min(1, a.swing))));
   if (a.name !== undefined) ops.push(set(['name'], a.name));
@@ -731,6 +735,7 @@ export function describe(p: Project) {
   return {
     name: p.name,
     bpm: p.bpm,
+    transpose: p.transpose ?? 0,
     timeSig: p.timeSig,
     swing: p.swing,
     songBars: Math.ceil(p.clips.reduce((m, c) => Math.max(m, c.pos + c.len), 0) / bar),

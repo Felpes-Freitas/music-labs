@@ -18,6 +18,8 @@ import { openTuneAudio } from './Tune';
 import { addStitchAudios } from './Stitch';
 import { addToPool, sendToPlaylist, toggleEdits } from '../pool';
 import { openAmpReamp } from '../reamp';
+import { toolOf, toolLinked, channelAudios, mainAudio, TOOL_LABEL, TOOL_ICON } from '../../core/toolchan';
+import { openToolChannel, clearToolRecording, newToolChannel } from '../tools';
 import { openAutoCenter } from '../autos';
 import { loadAudio, ticksPerSec } from '../clipaudio';
 
@@ -80,8 +82,9 @@ export function ChannelRack() {
   // canal "solto" (sem notas e sem grupo em nenhum pattern, ex.: recém-criado) aparece em todos
   const loose = (id: string) => !p.patterns.some((pt) => channelInPattern(pt, id));
   // áudios e automações são da música, não de um pattern: o filtro de pattern vale só para instrumentos
+  // ferramentas (Amp, Melodify, Stitcher) são instrumentos do rack, mesmo guardando áudio
   const visible = p.channels.filter((c) =>
-    c.type === 'audio' ? kind === 'all' || kind === 'audio' : (kind === 'all' || kind === 'inst') && (!only || !pat || channelInPattern(pat, c.id) || loose(c.id)),
+    toolOf(c) ? kind === 'all' || kind === 'inst' : c.type === 'audio' ? kind === 'all' || kind === 'audio' : (kind === 'all' || kind === 'inst') && (!only || !pat || channelInPattern(pat, c.id) || loose(c.id)),
   );
   const autos = kind === 'all' || kind === 'auto' ? autoRows(p.clips) : [];
   const [autoMenu, setAutoMenu] = useState<{ x: number; y: number; row: AutoRow } | null>(null);
@@ -170,6 +173,35 @@ export function ChannelRack() {
         },
       ],
     };
+    const tool = toolOf(c);
+    if (tool) {
+      const linked = toolLinked(p, c);
+      return [
+        { label: linked ? `Abrir no ${TOOL_LABEL[tool]} (o áudio gravado)` : `Abrir o ${TOOL_LABEL[tool]} (gravar)`, run: () => openToolChannel(c.id) },
+        ...(linked && tool !== 'stitch'
+          ? [
+              { label: 'Pintar na playlist', hint: 'O áudio vira o pincel: clicar num lugar vazio da playlist coloca ele', run: () => void audioBrush(c) },
+              ...(mainAudio(p, c) ? [{ label: 'Enviar para a playlist', hint: 'Coloca o áudio inteiro numa track livre', run: () => sendToPlaylist(mainAudio(state.project, c)!.id) }] : []),
+            ]
+          : []),
+        ...(linked ? [{ label: 'Excluir gravação', hint: 'Apaga o que foi gravado (áudios e clipes na playlist) e o canal volta a ficar livre para gravar', run: () => clearToolRecording(c.id) }] : []),
+        { sep: true, label: '' },
+        { label: 'Configurações (volume, efeitos…)', run: () => openWindow('channel') },
+        {
+          label: 'Renomear',
+          run: async () => {
+            const n = await askText({ title: `Renomear ${TOOL_LABEL[tool]}`, label: 'Nome', value: c.name, ok: 'Renomear' });
+            if (n) edit([set(['channels', c.id, 'name'], n)]);
+          },
+        },
+        { sep: true, label: '' },
+        {
+          label: 'Excluir',
+          run: async () =>
+            (await askConfirm({ title: `Excluir ${c.name}?`, message: linked ? 'O canal, o que ele gravou e os clipes disso na playlist serão removidos (os arquivos continuam no disco).' : 'O canal será removido.', ok: 'Excluir', danger: true })) && act(A.removeChannel, { channel: c.id }),
+        },
+      ];
+    }
     if (c.type === 'audio') {
       const item = () => (p.audios ?? []).find((a) => a.channel === c.id)?.id ?? addToPool(String(c.params.sample), c.name);
       const it = (p.audios ?? []).find((a) => a.channel === c.id);
@@ -375,25 +407,31 @@ export function ChannelRack() {
                   onChange={(e) => edit([set(['channels', ch.id, 'insert'], Math.max(0, Math.min(p.mixer.length - 1, Number((e.target as HTMLInputElement).value))))])}
                 />
                 <button
-                  class="ch-name"
+                  class={`ch-name ${toolOf(ch) ? 'tool-name' : ''}`}
                   ref={(el) => {
                     if (el) flashes.current.set(ch.id, el);
                   }}
                   style={{ borderLeftColor: ch.color }}
-                  data-hint={ch.type === 'audio' ? 'Áudio · clique: pintar na playlist · arraste para a playlist · duplo clique: configurações · direito: menu' : `${INSTRUMENTS[ch.type].label} · clique: selecionar · duplo clique: configurações · direito: menu`}
+                  data-hint={
+                    toolOf(ch)
+                      ? `${TOOL_LABEL[toolOf(ch)!]} · ${toolLinked(p, ch) ? 'duplo clique: abre o áudio gravado' : 'livre · duplo clique: abrir para gravar'} · direito: menu`
+                      : ch.type === 'audio'
+                        ? 'Áudio · clique: pintar na playlist · arraste para a playlist · duplo clique: configurações · direito: menu'
+                        : `${INSTRUMENTS[ch.type].label} · clique: selecionar · duplo clique: configurações · direito: menu`
+                  }
                   onClick={() => {
                     selectChannel(ch.id);
-                    if (ch.type === 'audio') void audioBrush(ch);
+                    if (ch.type === 'audio' && (!toolOf(ch) || (toolOf(ch) !== 'stitch' && toolLinked(p, ch)))) void audioBrush(ch);
                   }}
-                  draggable={ch.type === 'audio'}
+                  draggable={ch.type === 'audio' && !!ch.params.sample}
                   onDragStart={(e) => {
-                    if (ch.type !== 'audio') return;
+                    if (ch.type !== 'audio' || !ch.params.sample) return;
                     e.dataTransfer!.setData('text/x-musiclabs-sample', String(ch.params.sample));
                     e.dataTransfer!.effectAllowed = 'copy';
                   }}
                   onDblClick={() => {
                     selectChannel(ch.id);
-                    openWindow('channel');
+                    if (!openToolChannel(ch.id)) openWindow('channel');
                   }}
                   onContextMenu={(e) => {
                     e.preventDefault();
@@ -401,9 +439,11 @@ export function ChannelRack() {
                     setMenu({ x: e.clientX, y: e.clientY, ch });
                   }}
                 >
-                  {ch.name}
+                  {toolOf(ch) && <Icon name={TOOL_ICON[toolOf(ch)!]} size={11} />} {ch.name}
                 </button>
-                {ch.type === 'audio' ? (
+                {toolOf(ch) ? (
+                  <ToolStrip ch={ch} width={steps * CELL + Math.floor(steps / 4) * 3} onOpen={() => openToolChannel(ch.id)} />
+                ) : ch.type === 'audio' ? (
                   <AudioStrip ch={ch} width={steps * CELL + Math.floor(steps / 4) * 3} onOpen={() => (selectChannel(ch.id), openWindow('channel'))} />
                 ) : stepLike ? (
                   <div class="steps" style={{ width: `${steps * CELL + Math.floor(steps / 4) * 3}px` }}>
@@ -461,6 +501,10 @@ export function ChannelRack() {
                 sample: (path, name) => {
                   setAdding(null);
                   void addSampleChannel(path, name);
+                },
+                tool: (t) => {
+                  setAdding(null);
+                  newToolChannel(t);
                 },
               })}
             />
@@ -534,6 +578,29 @@ function AudioStrip(p: { ch: Channel; width: number; onOpen: () => void }) {
       <span class="audio-strip-wave" />
       <span class="audio-strip-label">
         ♪ {n ? `${n} clipe${n > 1 ? 's' : ''} na playlist` : 'fora da playlist'}
+      </span>
+    </div>
+  );
+}
+
+/** Linha de uma ferramenta (Amp, Melodify, Stitcher) no rack: livre ou com o que ela gravou. */
+function ToolStrip(p: { ch: Channel; width: number; onOpen: () => void }) {
+  const proj = state.project;
+  const tool = toolOf(p.ch)!;
+  const linked = toolLinked(proj, p.ch);
+  const n = proj.clips.filter((c) => c.kind === 'audio' && c.channel === p.ch.id).length;
+  const takes = tool === 'stitch' ? (p.ch.stitch?.ids.length ?? 0) : channelAudios(proj, p.ch.id).length;
+  const what = tool === 'stitch' ? `${takes} take${takes === 1 ? '' : 's'}` : `${takes} áudio${takes === 1 ? '' : 's'}`;
+  return (
+    <div
+      class={`audio-strip tool-strip ${linked ? 'linked' : 'free'}`}
+      style={{ width: `${p.width}px`, '--c': p.ch.color } as any}
+      onDblClick={p.onOpen}
+      data-hint={linked ? `${TOOL_LABEL[tool]} ligado ao que gravou · duplo clique: abrir · direito no nome: excluir a gravação` : `${TOOL_LABEL[tool]} livre · duplo clique: abrir para gravar`}
+    >
+      {linked && <span class="audio-strip-wave" />}
+      <span class="audio-strip-label">
+        <Icon name={TOOL_ICON[tool]} size={11} /> {linked ? `${what} · ${n ? `${n} clipe${n > 1 ? 's' : ''} na playlist` : 'fora da playlist'}` : 'livre · duplo clique para gravar'}
       </span>
     </div>
   );

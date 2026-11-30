@@ -87,6 +87,19 @@ export function completeOps(p: Project): Op[] {
     if (!ch.amp || ch.amp.sig !== ampSig(ch.amp)) continue;
     if ((p.audios ?? []).some((a) => a.channel === ch.id && a.raw && a.raw === a.path)) ops.push(set(['channels', ch.id, 'amp', 'sig'], 'refazer'));
   }
+  // sessão do Stitcher de versões antigas (no projeto): vira um canal Stitcher no rack
+  if (p.stitch !== undefined && !ops.length) {
+    if (p.stitch?.ids?.length) {
+      const nc = newAudioChannel(p, 'Stitcher 1', '', { tool: 'stitch', stitch: p.stitch });
+      ops.push(...nc.ops);
+      // os takes recortados no Melodify (pedaços) passam a ser do canal do Stitcher
+      for (const sg of p.stitch.segments) if (sg.piece) {
+        const it = (p.audios ?? []).find((a) => a.id === sg.piece!.id);
+        if (it) ops.push(set(['audios', it.id, 'channel'], nc.id));
+      }
+    }
+    ops.push(set(['stitch'], undefined));
+  }
   if (ops.length) return ops; // o resto na próxima passada, com o projeto já limpo
   // tracks que os clipes usam
   let maxTrack = -1;
@@ -96,7 +109,7 @@ export function completeOps(p: Project): Op[] {
   // canais dos áudios
   const taken = new Set(p.channels.map((c) => c.insert));
   const byPath = new Map<string, string>();
-  for (const c of p.channels) if (c.type === 'audio' && typeof c.params.sample === 'string') byPath.set(c.params.sample, c.id);
+  for (const c of p.channels) if (c.type === 'audio' && typeof c.params.sample === 'string' && c.params.sample) byPath.set(c.params.sample, c.id);
   const exists = (id?: string) => !!id && p.channels.some((c) => c.id === id && c.type === 'audio');
   for (const it of p.audios ?? []) if (exists(it.channel)) for (const k of [it.path, it.original, it.edited]) if (k) byPath.set(k, it.channel!);
   let n = p.channels.length;

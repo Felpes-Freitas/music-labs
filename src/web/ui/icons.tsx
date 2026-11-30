@@ -6,6 +6,7 @@ const P: Record<string, JSX.Element> = {
   filter: <path d="M2 3h12l-4.5 5.5V13l-3-1.5v-3z" />,
   eye: <path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8zM8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" />,
   pause: <path d="M4 3h3v10H4zM9 3h3v10H9z" fill="currentColor" stroke="none" />,
+  trash: <path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9M7 7v4.5M9 7v4.5" />,
   stop: <rect x="3.5" y="3.5" width="9" height="9" fill="currentColor" stroke="none" />,
   record: <circle cx="8" cy="8" r="4.5" fill="currentColor" stroke="none" />,
   metronome: <path d="M5 14h6L9.5 2.5h-3zM8 11l4-6" />,

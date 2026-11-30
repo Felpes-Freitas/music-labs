@@ -436,7 +436,7 @@ input[type='checkbox'] { height: auto; accent-color: var(--acc); }
 .dlg-field input.bad { border-color: var(--bad); box-shadow: 0 0 0 1px var(--bad); }
 .dlg-btns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 2px; }
 .dlg-btns button { height: 26px; min-width: 84px; }
-button.danger { background: linear-gradient(#ff7b7b, var(--bad)); color: #fff; border-color: #8a2a2a; }
+button.danger { background: var(--bad); color: #fff; border-color: #8a2a2a; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 
 /* ---------------------------------------------------------------- barra de título (janela sem borda nativa) */
 .titlebar { height: 32px; flex-shrink: 0; display: flex; align-items: center; gap: 6px; padding-left: 4px; background: linear-gradient(var(--appbar1), var(--appbar2)); border-bottom: 1px solid var(--line2); -webkit-app-region: drag; position: relative; z-index: 10001; }
@@ -869,6 +869,11 @@ option, optgroup { background-color: var(--pop); color: var(--text); }
 .tb-wins .wbtn.on { color: var(--acc); }
 /* rack: linhas de automação (sem pan/volume/insert) */
 .auto-gap { width: 86px; flex-shrink: 0; }
+.tool-name { display: inline-flex; align-items: center; gap: 5px; }
+.tool-name svg { flex-shrink: 0; opacity: 0.85; }
+.tool-strip.free { background: repeating-linear-gradient(135deg, transparent 0 6px, rgba(255, 255, 255, 0.025) 6px 12px); border-style: dashed; }
+.tool-strip .audio-strip-label { display: inline-flex; align-items: center; gap: 5px; }
+.transpose-toggle { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text2); cursor: pointer; white-space: nowrap; }
 .auto-name { display: inline-flex; align-items: center; gap: 5px; border-left-color: var(--acc2); color: var(--text2); }
 .auto-strip { background: color-mix(in srgb, var(--acc2) 12%, var(--well)); }
 .auto-strip-curve { flex: 1; height: 20px; overflow: visible; }

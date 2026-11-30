@@ -2,6 +2,7 @@
 // de reprodução do áudio. Vale para todos os instrumentos.
 
 import { useEffect, useRef } from 'preact/hooks';
+import { TransposeToggle } from './ChannelMix';
 import type { Channel } from '../../core/model';
 import { noteName } from '../../core/model';
 import { set } from '../../core/ops';
@@ -58,6 +59,7 @@ export function GearTab(p: { ch: Channel }) {
       <section class="gear-card">
         <h4>Nota raiz</h4>
         <RootPicker ch={ch} />
+        <TransposeToggle ch={ch} />
         <div class="gear-row">
           <span>
             Tocar <b>{noteName(root)}</b> dá a altura original

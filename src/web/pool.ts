@@ -10,18 +10,26 @@ import { encodeWav } from '../core/wav';
 import { state, edit, act, toast, countInIfOn, freeTrackFrom } from './state';
 import { loadAudio, makeRoomBelow, playheadTick, ticksPerSec, uploadFiles } from './clipaudio';
 import { getPref } from './prefs';
+import { toolOf } from '../core/toolchan';
 import { audio } from './audio';
 
 export const poolItems = (p: Project = state.project): AudioItem[] => p.audios ?? [];
 export const poolItem = (id: string | null | undefined) => (id ? poolItems().find((a) => a.id === id) : undefined);
 const baseName = (path: string) => (path.split(/[\\/]/).pop() ?? path).replace(/\.[a-z0-9]{2,5}$/i, '');
 
-/** Põe um arquivo na lista (ou devolve o que já tem esse arquivo). */
-export function addToPool(path: string, name?: string, variantOf?: string): string {
+/**
+ * Põe um arquivo na lista (ou devolve o que já tem esse arquivo). Com `channel` (canal de
+ * uma ferramenta: Melodify, Stitcher), o áudio é desse canal: toca por ele e não ganha canal
+ * próprio no rack; se o canal ainda está livre, este vira o áudio dele.
+ */
+export function addToPool(path: string, name?: string, variantOf?: string, channel?: string | null): string {
   const hit = poolItems().find((a) => a.path === path || a.original === path);
   if (hit) return hit.id;
-  const item: AudioItem = { id: uid('au'), name: name ?? baseName(path), path, original: path, ...(variantOf ? { variantOf } : {}) };
-  edit([ins(['audios'], item)]);
+  const ch = channel ? state.project.channels.find((c) => c.id === channel) : undefined;
+  const item: AudioItem = { id: uid('au'), name: name ?? baseName(path), path, original: path, ...(variantOf ? { variantOf } : {}), ...(ch ? { channel: ch.id } : {}) };
+  const ops: Op[] = [ins(['audios'], item)];
+  if (ch && !ch.params.sample) ops.push(set(['channels', ch.id, 'params', 'sample'], path));
+  edit(ops);
   return item.id;
 }
 
@@ -48,7 +56,9 @@ export async function commitEdit(id: string, L: Float32Array, R: Float32Array, s
   const path = await saveWav(L, R, sr, name);
   if (variant) {
     const nid = uid('au');
-    edit([ins(['audios'], { id: nid, name, path, original: path, variantOf: id } satisfies AudioItem)]);
+    // variante de um áudio de ferramenta (Melodify, Stitcher, Amp) fica no mesmo canal
+    const own = toolOf(state.project.channels.find((c) => c.id === it.channel)) ? { channel: it.channel } : {};
+    edit([ins(['audios'], { id: nid, name, path, original: path, variantOf: id, ...own } satisfies AudioItem)]);
     return nid;
   }
   const ops: Op[] = [set(['audios', id, 'path'], path), set(['audios', id, 'edited'], undefined)];
@@ -153,17 +163,17 @@ export async function startToolRecording() {
   await countInIfOn();
   audio.armCapture();
 }
-export async function finishToolRecording(name: string): Promise<string | null> {
+export async function finishToolRecording(name: string, channel?: string | null): Promise<string | null> {
   const r = audio.stopCapture();
   if (!r || r.L.length < r.sr * 0.15) return null;
   const [L, R] = trimSilence(r.L, r.R, r.sr);
   const n = poolItems().filter((a) => a.name.startsWith(name)).length + 1;
   const path = await saveWav(L, R, r.sr, `${name} ${n}`);
-  return addToPool(path, `${name} ${n}`);
+  return addToPool(path, `${name} ${n}`, undefined, channel);
 }
 
 /** Arquivos do computador → lista de áudios. */
-export async function importToPool(files: File[]) {
+export async function importToPool(files: File[], channel?: string | null) {
   const paths = await uploadFiles(files);
-  return paths.map((p) => addToPool(p));
+  return paths.map((p) => addToPool(p, undefined, undefined, channel));
 }

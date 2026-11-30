@@ -42,7 +42,22 @@ export interface Channel {
    * cadeia com que a versão processada foi feita (core/reamp.ts).
    */
   amp?: { chain: Effect[]; outGainDb: number; sig?: string };
+  /**
+   * Ferramenta que o canal (tipo "audio") é no rack: Amp, Melodify ou Stitcher. Livre (sem
+   * áudio) a ferramenta abre para gravar; ligada, abre no áudio que ela gravou (core/toolchan.ts).
+   */
+  tool?: ToolKind;
+  /** Sessão do Stitcher deste canal (canal com tool "stitch"). */
+  stitch?: StitchSession | null;
+  /**
+   * Tom geral da música (Project.transpose): true = este canal não muda de tom. Sem o campo,
+   * bateria, Soundpad e samples de percussão ignoram e o resto acompanha (core/transpose.ts).
+   */
+  ignoreTranspose?: boolean;
 }
+
+/** Ferramentas que viram canais no rack. */
+export type ToolKind = 'amp' | 'tune' | 'stitch';
 
 export interface Pattern {
   id: string;
@@ -179,6 +194,8 @@ export interface Project {
   bpm: number;
   timeSig: [number, number];
   swing: number; // 0..1
+  /** Tom geral da música em semitons (frações = cents): muda o tom sem mudar o andamento. */
+  transpose?: number;
   channels: Channel[];
   patterns: Pattern[];
   tracks: Track[];
@@ -187,7 +204,7 @@ export interface Project {
   loop?: { start: number; end: number } | null;
   /** Lista de áudios do projeto (gravações, importados, variantes), como os patterns. */
   audios?: AudioItem[];
-  /** Sessão do Stitcher (áudios, cortes, escolhas, pedaços editados). */
+  /** Sessão do Stitcher de versões antigas (hoje fica no canal do Stitcher: Channel.stitch). */
   stitch?: StitchSession | null;
   meta: { createdAt: string; source?: string; notes?: string };
 }

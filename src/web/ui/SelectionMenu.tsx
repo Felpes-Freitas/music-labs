@@ -2,6 +2,9 @@
 // pattern (repetido e cortado para caber) ou inserir um instrumento novo ali (um
 // pattern novo, só com ele, ocupando a área, pronto para gravar).
 
+import type { ToolKind } from '../../core/model';
+import { TOOL_LABEL } from '../../core/toolchan';
+import { newToolChannel } from '../tools';
 import { useEffect, useState } from 'preact/hooks';
 import { state, edit, act, api, toast, selectPattern, selectChannel, openWindow, setSelection } from '../state';
 import * as A from '../../core/actions';
@@ -39,11 +42,11 @@ export function SelectionMenu(p: { x: number; y: number; track: number; sel: { s
     toast(`${name}: pattern novo na área selecionada. Toque no teclado com o REC ligado para gravar`);
   };
   const fillOpsFor = (pat: Pattern, tr: number, a: number, b: number): Op[] => [ins(['clips'], { id: uid('k'), track: tr, pos: a, len: b - a, patternId: pat.id, offset: 0 } satisfies Clip)];
-  /** Abre a ferramenta lembrando a track clicada (o áudio dela vai para lá). */
-  const openTool = (k: 'amp' | 'tune' | 'stitch', label: string) => {
+  /** Canal novo da ferramenta, lembrando a track clicada (o áudio dela vai para lá). */
+  const openTool = (k: ToolKind) => {
     state.selTrack = track;
-    openWindow(k, false);
-    toast(`${label}: o áudio vai para a track ${track + 1}, no começo da área`);
+    newToolChannel(k);
+    toast(`${TOOL_LABEL[k]}: o áudio vai para a track ${track + 1}, no começo da área`);
   };
   const newChannel = (args: { type?: InstrumentType; preset?: string }, label: string) => {
     const r = act(A.addChannel, args);
@@ -78,11 +81,8 @@ export function SelectionMenu(p: { x: number; y: number; track: number; sel: { s
           native: (t) => newChannel({ type: t }, INSTRUMENTS[t].label),
           preset: (k) => newChannel({ preset: k }, k),
           sample: (path, name) => void newSample(path, name),
+          tool: (t) => openTool(t),
         }),
-        { sep: true, label: '' },
-        { label: 'Amp de guitarra', hint: 'O áudio vai para esta track, no começo da área', run: () => openTool('amp', 'Amp de guitarra') },
-        { label: 'Melodify', hint: 'O áudio vai para esta track, no começo da área', run: () => openTool('tune', 'Melodify') },
-        { label: 'Stitcher', hint: 'O áudio vai para esta track, no começo da área', run: () => openTool('stitch', 'Stitcher') },
       ],
     },
     { sep: true, label: '' },

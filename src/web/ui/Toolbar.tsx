@@ -1,4 +1,6 @@
 import { createAutomation, BPM_TARGET } from '../autos';
+import { toggleTool } from '../tools';
+import { TRANSPOSE_MAX, TRANSPOSE_MIN, transposeLabel } from '../../core/transpose';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { toggleLoop, toggleMetronome, toggleCountIn, toggleFollow } from '../state';
 import { midiRecording } from '../midirec';
@@ -156,9 +158,9 @@ function menus(): Record<string, Item[] | (() => void)> {
       { label: 'Piano roll', key: 'F7', on: s.windows.piano.open, run: () => openWindow('piano', true) },
       { label: 'Navegador', key: 'Alt+F8', on: s.windows.browser.open, run: () => openWindow('browser', true) },
       { label: 'Mixer', key: 'F9', on: s.windows.mixer.open, run: () => openWindow('mixer', true) },
-      { label: 'Amp de guitarra', key: 'F10', on: s.windows.amp.open, run: () => openWindow('amp', true) },
-      { label: 'Melodify', key: 'F11', on: s.windows.tune.open, run: () => openWindow('tune', true) },
-      { label: 'Stitcher', key: 'F12', on: s.windows.stitch.open, run: () => openWindow('stitch', true) },
+      { label: 'Amp de guitarra', key: 'F10', on: s.windows.amp.open, run: () => toggleTool('amp') },
+      { label: 'Melodify', key: 'F11', on: s.windows.tune.open, run: () => toggleTool('tune') },
+      { label: 'Stitcher', key: 'F12', on: s.windows.stitch.open, run: () => toggleTool('stitch') },
     ],
     Aparência: () => openSettings('aparencia'),
     Opções: [
@@ -546,7 +548,7 @@ export function TitleBar() {
   const s = useApp();
   const p = s.project;
   const winBtn = (id: WindowId, icon: string, label: string, key: string) => (
-    <IconBtn icon={icon} size={15} class="wbtn" on={s.windows[id].open} hint={`${label} (${key})`} onClick={() => openWindow(id, true)} />
+    <IconBtn icon={icon} size={15} class="wbtn" on={s.windows[id].open} hint={`${label} (${key})`} onClick={() => (id === 'amp' || id === 'tune' || id === 'stitch' ? toggleTool(id) : openWindow(id, true))} />
   );
   return (
     <div class={`titlebar ${window.mlabsWindow ? 'desktop' : ''}`} onDblClick={(e) => (e.target as Element).classList.contains('tb-drag') && window.mlabsWindow?.toggleMaximize()}>
@@ -594,6 +596,21 @@ export function Toolbar() {
         onInput={(v) => previewEdit([set(['mixer', 0, 'volume'], v)])}
         onCommit={(v) => edit([set(['mixer', 0, 'volume'], v)])}
         title="Volume do master"
+      />
+      <Knob
+        size={26}
+        value={p.transpose ?? 0}
+        min={TRANSPOSE_MIN}
+        max={TRANSPOSE_MAX}
+        def={0}
+        step={1}
+        bipolar
+        label="Tom"
+        auto={{ path: ['transpose'], label: 'Tom geral' }}
+        format={(v) => `${transposeLabel(v)} st`}
+        onInput={(v) => previewEdit([set(['transpose'], v || undefined)])}
+        onCommit={(v) => edit([set(['transpose'], v || undefined)], 'Tom geral')}
+        title={`Tom geral da música: ${transposeLabel(p.transpose ?? 0)} semitons. Muda o tom de tudo sem mudar o BPM (bateria e Soundpad não mudam; cada canal escolhe na engrenagem)`}
       />
       <Knob
         size={26}

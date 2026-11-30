@@ -373,6 +373,7 @@ export function buildGen(target: AutoTarget, f: FnInput, base?: AutoGen): AutoGe
 /** Alvo da automação: { param: 'bpm' } ou a descrição de sempre (canal/insert/efeito + param). */
 export function resolveTarget(p: Project, d: AutoDescriptor): AutoTarget {
   if (d.param === 'bpm' && !d.channel && d.insert === undefined) return { path: ['bpm'], min: 40, max: 240, label: 'BPM' };
+  if (d.param === 'transpose' && !d.channel && d.insert === undefined) return { path: ['transpose'], min: -12, max: 12, label: 'Tom geral' };
   return autoTarget(p, d);
 }
 
@@ -397,7 +398,7 @@ export function automate(
     points = renderGen(gen, len);
   } else if (a.points?.length) points = a.points.map((x) => ({ t: Math.max(0, Math.min(len, Math.round(x.beat * PPQ))), v: toNorm(target, x.value) })).sort((x, y) => x.t - y.t);
   else {
-    const now = target.path[0] === 'bpm' ? toNorm(target, p.bpm) : normalizedNow(p, target);
+    const now = target.path[0] === 'bpm' ? toNorm(target, p.bpm) : target.path[0] === 'transpose' ? toNorm(target, p.transpose ?? 0) : normalizedNow(p, target);
     points = [
       { t: 0, v: now },
       { t: len, v: now },

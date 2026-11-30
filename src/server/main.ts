@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
 import * as A from '../core/actions.js';
 import * as S from '../core/studio.js';
+import * as T from '../core/toolchan.js';
 import { rgbConfigure, rgbScene, rgbShutdown, rgbStatus } from './rgb.js';
 import { installDeviceAccess, installOpenRgb } from './openrgb.js';
 import { applyOps, type Op } from '../core/ops.js';
@@ -107,6 +108,9 @@ export const ACTIONS: Record<string, ActionFn> = {
   replaceInstrument: S.replaceInstrument,
   setPad: S.setPad,
   applyTempo: S.applyTempo,
+  addToolChannel: T.addToolChannel,
+  clearToolChannel: T.clearToolChannel,
+  linkToolAudio: T.linkToolAudio,
   moveChannelToPattern: S.moveChannelToPattern,
 };
 

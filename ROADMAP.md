@@ -46,7 +46,8 @@
     e definir o BPM de origem do áudio, em vez de redimensionar os clipes;
   - automação de BPM: o stretch teria de seguir a curva ao longo do clipe.
 
-- **Tonalidade geral da música (knob de tom do master).** O contrário do item acima: um
+- **[FEITO em 30/11/2026 — ver CLAUDE.md "Tom geral"; falta só a versão pré-renderizada dos
+  áudios em alta qualidade] Tonalidade geral da música (knob de tom do master).** O contrário do item acima: um
   knob na barra de cima, ao lado do volume master (no FL Studio é o "master pitch" da
   barra principal), que muda o tom da música inteira **sem mudar o BPM** de nada.
   (Anotado em 29/11/2026.)

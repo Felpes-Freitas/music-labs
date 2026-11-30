@@ -566,6 +566,8 @@ export interface AmpTake {
   outGainDb: number;
   pick: 'stereo' | 'left' | 'right';
   smart: { marginDb: number; holdSec: number; thresholdDb: number; deviceId?: string } | null;
+  /** Canal Amp do rack que está gravando: a gravação fica nele (vira o amp ligado ao áudio). */
+  channel?: string;
 }
 let ampTake: AmpTake | null = null;
 let recDone: ((clipIds: string[]) => void) | null = null;
@@ -678,12 +680,14 @@ async function finishRecording() {
   }
   if (amp) toast(`Aplicando os efeitos em alta qualidade (${takes.length} ${takes.length > 1 ? 'takes' : 'take'})…`);
   let placed = 0;
-  // todos os takes desta gravação vão para um canal só no rack (com a cadeia do amp, para reamp)
+  // todos os takes desta gravação vão para um canal só no rack (com a cadeia do amp, para reamp):
+  // o canal Amp que gravou (ele passa a ser o amp ligado a este áudio) ou um canal novo
+  const own = amp?.channel ? state.project.channels.find((c) => c.id === amp.channel && c.type === 'audio') : undefined;
   const base = amp ? 'Guitarra' : 'Gravação';
   const taken = new Set([...state.project.channels.map((c) => c.name), ...(state.project.audios ?? []).map((a) => a.name)]);
   let num = 1;
   while (taken.has(`${base} ${num}`)) num++;
-  const sessionName = `${base} ${num}`;
+  const sessionName = own?.name ?? `${base} ${num}`;
   let session: string | null = null;
   const uploadWav = async (L: Float32Array, R: Float32Array) => {
     const res = await fetch(`/api/recording?name=${encodeURIComponent(state.project.name)}`, { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: new Blob([encodeWav(L, R, r.sr, 24) as BlobPart], { type: 'audio/wav' }) });
@@ -725,9 +729,14 @@ async function finishRecording() {
       if (!session) {
         const ac = amp ? { amp: { chain: JSON.parse(JSON.stringify(amp.chain)), outGainDb: amp.outGainDb } } : {};
         if (ac.amp) (ac.amp as NonNullable<Channel['amp']>).sig = ampSig(ac.amp);
-        const nc = newAudioChannel(state.project, sessionName, d.path, ac);
-        edit(nc.ops, 'Gravação');
-        session = nc.id;
+        if (own && state.project.channels.some((c) => c.id === own.id)) {
+          edit([set(['channels', own.id, 'params', 'sample'], d.path), ...(ac.amp ? [set(['channels', own.id, 'amp'], ac.amp)] : [])], 'Gravação');
+          session = own.id;
+        } else {
+          const nc = newAudioChannel(state.project, sessionName, d.path, { ...ac, ...(amp ? { tool: 'amp' as const } : {}) });
+          edit(nc.ops, 'Gravação');
+          session = nc.id;
+        }
       }
       const itemName = takes.length > 1 ? `${sessionName}.${placed + 1}` : sessionName;
       edit([ins(['audios'], { id: uid('au'), name: itemName, path: d.path, original: d.path, channel: session, ...(raw ? { raw } : {}) } satisfies AudioItem)]);
@@ -776,6 +785,10 @@ export function selectChannel(id: string) {
 }
 
 /** Comandos do Claude (MCP) para a interface: área, loop, janelas, seleção... */
+/** Ferramentas (amp, Melodify, Stitcher) abrem no canal delas (web/tools.ts registra). */
+let toolHook: ((w: WindowId) => boolean) | null = null;
+export const setToolHook = (fn: (w: WindowId) => boolean) => void (toolHook = fn);
+
 function remoteUi(m: {
   select?: [number, number] | null;
   loop?: boolean;
@@ -808,7 +821,7 @@ function remoteUi(m: {
   }
   if (m.seekBar !== undefined) audio.seek(Math.max(0, Math.round((m.seekBar - 1) * bar)));
   for (const w of [m.close ?? []].flat()) if (state.windows[w]) closeWindow(w);
-  for (const w of [m.open ?? []].flat()) if (state.windows[w]) openWindow(w);
+  for (const w of [m.open ?? []].flat()) if (state.windows[w] && !toolHook?.(w)) openWindow(w);
   if (m.automation) {
     state.autoClip = m.automation;
     openWindow('autos');

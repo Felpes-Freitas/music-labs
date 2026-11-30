@@ -89,8 +89,9 @@ const server = new McpServer(
       'Fluxo típico: get_project -> add_channel (presets) -> add_pattern -> set_steps/add_notes/add_chords -> arrange -> mixer -> render/analyze_mix.',
       'Leitura detalhada: get_channel (parâmetros e efeitos), get_mixer, get_clips (playlist com ids, automações com a função), get_notes, list_audios. get_project.ui mostra o que o usuário está vendo (área selecionada, loop, janelas, pattern/canal selecionados).',
       'Edição de arranjo: edit_clips (mover, redimensionar, cortar o começo, duplicar, mutar, apagar), copy_section (repetir trechos), insert_bars/delete_bars (abrir/fechar espaço).',
-      'Variações: duplicate_channel (canal igual com efeitos e notas) + copy_notes (notas entre patterns/canais) + update_effect. Automação: add_automation com fn (funções da Central: riser, fades, seno, wobble, gate, bombeamento...) inclusive do BPM (param "bpm"); edit_automation ajusta depois.',
+      'Variações: duplicate_channel (canal igual com efeitos e notas) + copy_notes (notas entre patterns/canais) + update_effect. Automação: add_automation com fn (funções da Central: riser, fades, seno, wobble, gate, bombeamento...) inclusive do BPM (param "bpm") e do tom geral (param "transpose"); edit_automation ajusta depois.',
       'Interface: ui (selecionar área, loop, metrônomo, contagem, abrir janelas/automação, agulha), transport (play/stop).',
+      'Amp, Melodify e Stitcher são canais do rack (tool_channel): livres gravam; ligados guardam o áudio gravado; "clear" apaga a gravação e deixa livre. Tom geral da música: set_project transpose (semitons).',
       'Use batch para muitas edições de uma vez (é atômico e vira um único passo de undo); todas as ações de escrita existem no batch.',
       'Nunca é preciso escrever código para mexer no projeto: se faltar algo no MCP, diga ao usuário.',
       'Toda edição aparece na hora na interface do usuário. Antes de grandes mudanças num projeto existente, descreva o plano ao usuário.',
@@ -298,8 +299,8 @@ tool(
 
 tool(
   'set_project',
-  'Muda BPM, swing (0..1), nome, fórmula de compasso ou a região de loop da playlist ([compassoInicial, compassoFinal] ou null).',
-  { bpm: z.number().optional(), swing: z.number().min(0).max(1).optional(), name: z.string().optional(), timeSig: z.tuple([z.number(), z.number()]).optional(), loopBars: z.tuple([z.number(), z.number()]).nullable().optional() },
+  'Muda BPM, swing (0..1), nome, fórmula de compasso, a região de loop da playlist ([compassoInicial, compassoFinal] ou null) ou o tom geral da música (transpose: semitons -12..12, frações = cents; muda o tom de tudo sem mudar o andamento: instrumentos transpõem as notas na hora de tocar, áudios passam por pitch shifting; bateria, Soundpad e samples de percussão não mudam, a menos que o canal diga o contrário com update_channel ignoreTranspose). Automatizável com add_automation param "transpose".',
+  { transpose: z.number().min(-12).max(12).optional(), bpm: z.number().optional(), swing: z.number().min(0).max(1).optional(), name: z.string().optional(), timeSig: z.tuple([z.number(), z.number()]).optional(), loopBars: z.tuple([z.number(), z.number()]).nullable().optional() },
   (a) => act('setProjectProps', a, 'Projeto atualizado'),
 );
 
@@ -338,6 +339,19 @@ tool(
 );
 
 tool(
+  'tool_channel',
+  'Amp, Melodify e Stitcher são canais do rack (ferramentas). action "add": cria o canal livre (tool amp|tune|stitch; tune = Melodify); a gravação feita nele (pela interface) fica no próprio canal e o duplo clique abre a ferramenta já no áudio. action "clear": apaga o que a ferramenta gravou (áudios do canal e os clipes deles na playlist, sessão do Stitcher) e o canal volta a ficar livre para gravar de novo. action "link": liga um áudio da lista (audio = id) ao canal da ferramenta. Para abrir a ferramenta na tela do usuário: ui open "amp"/"tune"/"stitch" com channel.',
+  { action: z.enum(['add', 'clear', 'link']), tool: z.enum(['amp', 'tune', 'stitch']).optional(), channel: ref.optional(), name: z.string().optional(), audio: z.string().optional() },
+  (a) => {
+    if (a.action === 'add') return act('addToolChannel', { tool: a.tool ?? 'amp', name: a.name }, `Canal ${a.tool ?? 'amp'} adicionado`);
+    if (!a.channel) throw new Error('Informe o canal');
+    if (a.action === 'clear') return act('clearToolChannel', { channel: a.channel }, `Gravação de ${a.channel} excluída`);
+    if (!a.audio) throw new Error('Informe o áudio (id da lista)');
+    return act('linkToolAudio', { channel: a.channel, audio: a.audio }, `Áudio ligado a ${a.channel}`);
+  },
+);
+
+tool(
   'update_channel',
   'Altera um canal: nome, volume (dB), pan, nota raiz (root: a tecla que toca o som na altura original, ex. "D4"; equivale a transpor; em instrumentos multi-sample a troca de sample acompanha), ajuste fino em cents (fine, -100..100; no sampler, pitchMode "stretch" muda o tom sem mudar o andamento e "resample" reamostra), mute, insert do mixer, preset, tipo ou parâmetros do instrumento.',
   {
@@ -349,6 +363,7 @@ tool(
     root: z.union([z.string(), z.number()]).optional(),
     fine: z.number().min(-100).max(100).optional(),
     pitchMode: z.enum(['stretch', 'resample']).optional(),
+    ignoreTranspose: z.boolean().nullable().optional().describe('tom geral (set_project transpose): true = este canal não muda de tom, false = muda, null = padrão (bateria/Soundpad/percussão ignoram)'),
     mute: z.boolean().optional(),
     insert: z.union([z.number(), z.string()]).optional(),
     preset: z.string().optional(),
@@ -550,7 +565,7 @@ const fnSchema = z
 
 tool(
   'add_automation',
-  'Cria um clipe de automação na playlist (só toca no modo song). Alvo: channel + param ("volume", "pan" ou parâmetro do instrumento, ex. "cutoff"), insert + param, channel/insert + effect + param do efeito, ou param "bpm" sozinho (andamento). Forma: fn (funções da Central: riser, fades, seno, wobble, gate, bombeamento, escada, aleatório — recalculam ao redimensionar e abrem na Central) ou points [{beat, value}] na unidade do parâmetro; sem nada, uma linha no valor atual. bars = tamanho (padrão 4).',
+  'Cria um clipe de automação na playlist (só toca no modo song). Alvo: channel + param ("volume", "pan" ou parâmetro do instrumento, ex. "cutoff"), insert + param, channel/insert + effect + param do efeito, ou param "bpm" sozinho (andamento) ou "transpose" sozinho (tom geral, -12..12 semitons). Forma: fn (funções da Central: riser, fades, seno, wobble, gate, bombeamento, escada, aleatório — recalculam ao redimensionar e abrem na Central) ou points [{beat, value}] na unidade do parâmetro; sem nada, uma linha no valor atual. bars = tamanho (padrão 4).',
   {
     channel: ref.optional(),
     insert: z.union([z.number(), z.string()]).optional(),

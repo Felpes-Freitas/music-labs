@@ -20,6 +20,8 @@ import { openTuneAudio } from './Tune';
 import { addStitchAudios } from './Stitch';
 import { addToPool } from '../pool';
 import { openAmpReamp } from '../reamp';
+import { toolOf, TOOL_LABEL, TOOL_ICON } from '../../core/toolchan';
+import { openToolChannel } from '../tools';
 import { openWindow, selectChannel, state } from '../state';
 import { askConfirm } from './Dialog';
 
@@ -221,6 +223,14 @@ function AudioChannelWin() {
             {item && item.path !== item.original ? ' · com edições' : ''}
           </span>
         </div>
+        {!path ? (
+          <div class="chset">
+            <div class="tool-empty">
+              {toolOf(ch) ? `${TOOL_LABEL[toolOf(ch)!]} livre: ainda não gravou nada.` : 'Sem áudio.'}{' '}
+              {toolOf(ch) && <button onClick={() => openToolChannel(ch.id)}>Abrir o {TOOL_LABEL[toolOf(ch)!]}</button>}
+            </div>
+          </div>
+        ) : (
         <div class="chset">
           <div class="sample-box">
             <div class="sample-path" title={path}>
@@ -229,6 +239,11 @@ function AudioChannelWin() {
             <Waveform path={path} />
           </div>
           <div class="audio-tools">
+            {toolOf(ch) && !ch.amp && (
+              <button onClick={() => openToolChannel(ch.id)} data-hint="Abrir a ferramenta deste canal no áudio que ela gravou">
+                <Icon name={TOOL_ICON[toolOf(ch)!]} size={13} /> {TOOL_LABEL[toolOf(ch)!]}
+              </button>
+            )}
             {ch.amp && (
               <button onClick={() => openAmpReamp(ch.id)} data-hint="Gravação do amp: mude os pedais e a gravação é refeita a partir do áudio bruto">
                 <Icon name="guitar" size={13} /> Amp (pedais)
@@ -252,6 +267,7 @@ function AudioChannelWin() {
             </button>
           </div>
         </div>
+        )}
         <ChannelMix ch={ch} />
       </div>
     </Win>

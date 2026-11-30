@@ -133,9 +133,9 @@ scripts/     ferramentas de diagnóstico e testes de UI (os _*.mts são temporá
   `useApp()` (estado global `state` em `src/web/state.ts`).
 
 ### Modelo (`src/core/model.ts`)
-- `Project`: bpm, timeSig, swing, channels, patterns, tracks, clips, mixer (0 = master),
-  loop (legado), **audios** (lista de áudios do projeto), **stitch** (sessão do Stitcher),
-  meta. PPQ = 96; STEP = 24 (semicolcheia).
+- `Project`: bpm, timeSig, swing, **transpose** (tom geral), channels, patterns, tracks, clips,
+  mixer (0 = master), loop (legado), **audios** (lista de áudios do projeto), stitch (legado:
+  a sessão do Stitcher hoje fica no canal), meta. PPQ = 96; STEP = 24 (semicolcheia).
 - `Pattern.notes` é por canal: `{ [channelId]: Note[] }` (Note: key, pos, len, vel…).
 - `Clip.kind`: `'pattern'` (padrão), `'audio'` (sample, startSec, gain, insert) ou `'auto'`
   (target `AutoTarget {path,min,max,log,label}` + points `{t,v 0..1}`).
@@ -171,6 +171,49 @@ scripts/     ferramentas de diagnóstico e testes de UI (os _*.mts são temporá
   (`trackInfo`/`trackOps` em Playlist.tsx criam até a track usada); `updateTrack` cria.
 - `ChannelMix.tsx` (volume, pan, mute, insert, efeitos) aparece no canal de áudio
   (`AudioChannelWin` em ChannelSettings.tsx), na engrenagem do Melodify e do Stitcher.
+
+### Tom geral (`src/core/transpose.ts`, 30/11/2026)
+
+- `Project.transpose` (semitons, -12..12; frações = cents): knob **Tom** na barra, ao lado do
+  Master (step 1, automatizável: alvo `['transpose']`, `TRANSPOSE_TARGET`). Engine:
+  `transposeAt` (automação em song, como `bpmAt`; `curTranspose`, status `transpose`) e
+  `shiftOf(ch)` → semitons inteiros somados à tecla em `collect()`/`liveOn` (as notas dos
+  patterns não mudam; `liveKeys` guarda a tecla real para o `liveOff`) + a fração como
+  `detune`. Canal de áudio: o tom inteiro pelo `PitchShifter` do canal (janela 60 ms, em
+  tempo real; a duração não muda). Sampler em "preservar andamento": os cents somam no `fine`.
+- `followsTranspose(ch)`: `ch.ignoreTranspose` decide; sem ele, `pads`/`drum` e samplers com
+  nome de bateria (`looksLikeDrum`) ignoram. Opção "Segue o tom geral" (`TransposeToggle` em
+  ChannelMix.tsx) na engrenagem do canal e no canal de áudio. MCP: `set_project transpose`,
+  `update_channel ignoreTranspose` (null = padrão), `add_automation param "transpose"`.
+- Ideia para depois: versão em alta qualidade dos áudios transpostos pré-renderizada em
+  segundo plano (como o reamp), com o shifter em tempo real só enquanto ela não fica pronta.
+
+### Ferramentas como canais (`src/core/toolchan.ts`, `src/web/tools.ts`, 30/11/2026)
+
+- Amp, Melodify e Stitcher **não são janelas soltas**: são canais do rack (tipo `audio` com
+  `tool: 'amp'|'tune'|'stitch'`; `toolOf` também trata canal com `amp` e sem `tool` — gravação
+  antiga do amp — como amp). Entram pelo "+ Canal" → Music Labs (abaixo dos instrumentos),
+  pelo "Inserir instrumento" da área da playlist e pelo MCP (`tool_channel add`). No rack
+  contam como **instrumentos** (filtro Instrumentos, não Áudios), com ícone e `ToolStrip`.
+- **Livre** (sem áudio, `params.sample` vazio) × **ligado** (`toolLinked`: tem áudios da lista
+  com `channel` = ele, clipes, ou sessão do Stitcher). Duplo clique no rack / num clipe da
+  playlist / F10–F12 / botões da barra → `openToolChannel`: amp livre = amp ao vivo (os pedais
+  ficam em `ch.amp`, escritos com 400 ms de atraso, `flushBound` ao trocar de canal; canal novo
+  começa com os pedais do último amp, das prefs) e amp ligado = `ReampView`; Melodify abre o
+  `mainAudio` do canal (ou vazio para gravar/abrir; a lista de cima mostra só os áudios dele);
+  Stitcher carrega `ch.stitch`. F10–F12 (`toggleTool`/`toolChannelFor`) usam o canal
+  selecionado, o último aberto, um livre ou criam um — não enchem o rack.
+- Gravar num canal de ferramenta põe o áudio **nele** (`AmpTake.channel` em finishRecording;
+  `addToPool(path, name, variantOf, channel)`, `finishToolRecording(name, channel)`,
+  `importToPool(files, channel)`; variante de áudio de ferramenta herda o canal). O amp troca
+  sozinho para a tela do áudio gravado (reamp) ao terminar.
+- **Excluir gravação** (botão vermelho no amp/Melodify/Stitcher e no menu do rack;
+  `clearToolRecording` → `clearToolChannel`): apaga os áudios do canal, os clipes deles e a
+  sessão do Stitcher; o canal fica livre (os pedais do amp ficam). Desfazer volta tudo.
+- `linkToolAudio` liga um áudio da lista a um canal de ferramenta (leva os clipes e apaga o
+  canal de áudio solto que ficou vazio). Sessão antiga em `project.stitch` vira um canal
+  Stitcher no `completeOps`. Testes: `test/toolchan.test.ts`, `test/transpose.test.ts`.
+- O MCP `ui open amp/tune/stitch` passa por `setToolHook` (state.ts) e abre no canal certo.
 
 ### Reamp e memória (`src/core/reamp.ts`, `src/web/reamp.ts`)
 
@@ -344,7 +387,8 @@ acrescentar a ação em `core/` e a ferramenta aqui (não contornar com curl/scr
 
 Janelas (`Win` em `widgets.tsx`; ids em `WindowId` de `state.ts`): playlist, rack, piano,
 mixer, channel, browser (lateral, recolhível), **amp** (F10), **tune** = Melodify (F11),
-**stitch** = Stitcher (F12). Atalhos: Espaço tocar/parar (com Melodify/Stitcher em foco,
+**stitch** = Stitcher (F12) — as três abrem sempre num canal do rack (ver "Ferramentas como
+canais"). Atalhos: Espaço tocar/parar (com Melodify/Stitcher em foco,
 toca o áudio deles), L pattern/song, F5–F9, Tab, Ctrl+Z/Y/S, Ctrl+, configurações,
 Z…/ e Q…] teclado musical (`pianokeys.ts`, inclui , . ; / e [ = ]; o L segue sendo PAT/SONG), PageDown/PageUp oitava. As notas usam a **posição física** (`KeyboardEvent.code` → nome da tecla no teclado americano, `musicKey`), escolhida em Configurações → Teclado e atalhos: US, ABNT2 (+ `IntlBackslash`/`IntlRo`) ou pelos caracteres (`e.key`, o antigo).
 
@@ -540,7 +584,7 @@ Z…/ e Q…] teclado musical (`pianokeys.ts`, inclui , . ; / e [ = ]; o L segue
   direito: usar outro áudio, dividir, juntar, **abrir o pedaço no Melodify** — volta
   aplicado, sem reafinar), melodia editável, lista de áudios com cores, gravação ao vivo
   na lista, Adicionar (computador / projeto). **Sessão salva no projeto** (`project.stitch`)
-  e restaurada ao abrir; desfazer também vale.
+  e restaurada ao abrir (hoje no canal Stitcher: `Channel.stitch`); desfazer também vale.
 - **Lista de áudios** (`src/web/pool.ts`): addToPool, commitEdit (variante ou no próprio),
   toggleEdits, sendToPlaylist, startToolRecording/finishToolRecording (corta silêncio),
   importToPool. `clipaudio.ts`: loadAudio (cache), uploadFiles, makeRoomBelow, placeAudios.
