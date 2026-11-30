@@ -395,7 +395,7 @@ Z…/ e Q…] teclado musical (`pianokeys.ts`, inclui , . ; / e [ = ]; o L segue
 - **Barra de título** sem nome do app: um botão **hambúrguer** (`MenuBar` em Toolbar.tsx) abre
   um `MenuTree` com Arquivo, Editar, Adicionar, Patterns, Exibir, Aparência, Opções,
   Ferramentas e Ajuda como submenus (`menus()` continua sendo a fonte; `MenuItem` ganhou `key`
-  e `on`). O nome do projeto fica **sempre no centro da janela** (`.tb-drag` absoluto). O nome "MUSIC LABS" só aparece na tela de
+  e `on`). O nome do projeto fica **sempre no centro da janela** (`.tb-drag` absoluto). No Electron, a área de arrastar (`-webkit-app-region: drag`) que vem **depois** no DOM ganha da `no-drag` dos botões: por isso `.tb-drag` fica antes do menu (o clique no ☰ não chegava). Só dá para conferir isso com o mouse de verdade no app. O nome "MUSIC LABS" só aparece na tela de
   carregamento (logo animada que enche com o progresso).
 - **Aparência / Configurações** (`Settings.tsx`, `theme.ts`): temas Grafite, OLED, Adobe;
   cor de destaque com seletor HSV próprio; Alt+arrastar; entrada de áudio e canais
