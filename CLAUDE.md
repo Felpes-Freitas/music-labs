@@ -434,6 +434,10 @@ Z…/ e Q…] teclado musical (`pianokeys.ts`, inclui , . ; / e [ = ]; o L segue
 - **Lista ao lado da playlist** (`Picker.tsx`): só **Patterns** (a lista de áudios saiu em
   29/11/2026 — áudios ficam no rack, filtro Áudios; `project.audios` continua existindo no
   modelo), largura ajustável arrastando a borda.
+- **Stop sempre volta a agulha** (`Engine.stop`): ao começo da área selecionada (o loop), senão
+  ao `project.loop` legado, senão a 0; em pattern, a 0. Stop com tudo parado também volta (além
+  do pânico). A **agulha da playlist fica sempre visível** (parada mostra de onde o play sai);
+  só some enquanto um pattern toca sozinho.
 - **Relógio M:S** ao lado do B:S:T (compasso:step:tick): minutos:segundos que já passaram
   (`secondsAt` em core/tempo.ts, segue a automação de BPM no song mode).
 - **Transporte** (`Toolbar.tsx`): PAT/SONG, play, stop, **REC geral** (grava notas ao vivo

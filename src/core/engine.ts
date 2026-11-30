@@ -320,7 +320,9 @@ export class Engine {
   }
   stop(rewind = true) {
     this.playing = false;
-    if (rewind) this.tick = this.mode === 'song' && this.project?.loop ? this.project.loop.start : 0;
+    // parar sempre volta a agulha: ao começo da área selecionada (o loop), ou da música
+    if (rewind) this.tick = this.mode !== 'song' ? 0 : this.region ? this.region[0] : this.project?.loop ? this.project.loop.start : 0;
+    this.collectFrom = null;
     for (const c of this.channels.values()) c.inst.allOff();
   }
   /** Corta tudo: notas e caudas de efeitos (reverb, delay...), recriando os efeitos zerados. */

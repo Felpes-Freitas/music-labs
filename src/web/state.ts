@@ -544,7 +544,9 @@ export function stop() {
     const tps = (state.project.bpm * PPQ) / 60;
     finishMidiRec(audio.status.tick + ((performance.now() - audio.statusAt) / 1000) * tps);
   } else if (!audio.status.playing && !audio.recording) {
+    // parado: corta as caudas e também volta a agulha ao começo
     audio.post({ type: 'panic' });
+    audio.stop();
     return;
   }
   audio.stop();

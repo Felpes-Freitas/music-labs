@@ -420,7 +420,9 @@ export function Playlist() {
   useEffect(
     () =>
       onLive((st) => {
-        const t = st.playing && st.mode === 'song' ? st.tick : -1;
+        // a agulha fica sempre visível (parada, mostra de onde o play vai sair); só some
+        // enquanto um pattern toca sozinho (a posição dele não é a da música)
+        const t = st.playing && st.mode !== 'song' ? -1 : st.tick;
         // gravando, a onda cresce a cada atualização
         if (t !== playTick.current || audio.liveRecording) {
           playTick.current = t;

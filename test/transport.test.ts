@@ -152,3 +152,21 @@ test('loop com volta caindo bem no fim de um bloco: a nota do começo toca', () 
   const x = run(eng, beat * 4 + 0.1);
   for (let k = 0; k < 4; k++) assert.ok(rms(x, (k * beat + 0.01) * SR, (k * beat + 0.08) * SR) > 0.01, `volta ${k + 1}`);
 });
+
+test('stop volta a agulha ao começo da área selecionada (loop) ou da música', async () => {
+  const { Engine } = await import('../src/core/engine.ts');
+  const { emptyProject, PPQ } = await import('../src/core/model.ts');
+  const e = new Engine(44100);
+  e.setProject(emptyProject());
+  e.play('song', null, 20 * PPQ);
+  e.stop();
+  assert.equal(e.tick, 0);
+  e.setTransport({ region: [8 * PPQ, 16 * PPQ], loopOn: true });
+  e.play('song', null, 12 * PPQ);
+  e.stop();
+  assert.equal(e.tick, 8 * PPQ);
+  e.setTransport({ region: null });
+  e.play('pattern', null, 5 * PPQ);
+  e.stop();
+  assert.equal(e.tick, 0);
+});
