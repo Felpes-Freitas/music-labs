@@ -1,6 +1,6 @@
 {
   "name": "music-labs",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "DAW open source com rack de canais, piano roll, playlist, mixer, sintetizador espectral e servidor MCP para produzir junto com o Claude.",
   "license": "GPL-3.0-or-later",
   "type": "module",
