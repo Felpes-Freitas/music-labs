@@ -23,6 +23,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "electron-updater": "^6.8.11",
     "ffmpeg-static": "^5.3.0",
     "ws": "^8.23.0",
     "zod": "^4.6.7"
@@ -34,10 +35,10 @@
     "electron": "^45.3.4",
     "electron-builder": "^26.18.0",
     "playwright-core": "^1.65.1",
-    "typescript": "^7.0.2",
-    "vite": "^8.3.8",
     "preact": "^11.2.0",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8"
   },
   "bin": {
     "musiclabs": "bin/musiclabs"
@@ -113,6 +114,13 @@
       "icon": "build-resources/icon.png",
       "identity": null
     },
-    "publish": null
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Felpes-Freitas",
+        "repo": "music-labs",
+        "releaseType": "release"
+      }
+    ]
   }
 }

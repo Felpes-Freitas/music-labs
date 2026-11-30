@@ -97,6 +97,25 @@ const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome'
   com `{ actions: [{ name, args }] }` (nomes = funções de `src/core/actions.ts`).
 - Screenshot para o usuário: deviceScaleFactor 2; para conferência própria, 1.
 
+**Atualização do app** (`desktop/updater.cjs`, `src/web/update.ts`, 30/11/2026): na abertura o
+processo principal consulta a API de releases do GitHub (6 s de limite; sem internet abre
+normal). Configurações → **Atualizações**: "Atualizar automaticamente" (padrão ligado; fica em
+`<userData>/update.json`, porque o principal precisa antes da interface), versão instalada,
+"Procurar agora". Ligado e com instalação automática (Windows/NSIS e Linux/AppImage, via
+`electron-updater` com `latest.yml`/`latest-linux.yml` do release): a tela de carregamento vira
+"Atualizando para a versão X · N%" e o app reinicia já novo (`quitAndInstall`, depois de gravar o
+projeto). Desligado — ou macOS (sem assinatura não dá) e `.deb` —: aviso depois que o projeto abre
+(Atualizar/Baixar · Depois); no manual abre o download no navegador. Rodando do código
+(`npm run app`, o jeito do usuário) não procura nada. Teste: `MUSICLABS_FAKE_VERSION=0.0.1`
+finge versão velha; `MUSICLABS_USER_DATA` (outra pasta/trava) + `MUSICLABS_HIDDEN=1` (janela
+escondida) + `MUSICLABS_PORT` rodam um AppImage de teste sem mexer no app aberto.
+
+**Página de instalação** (`site/index.html`, GitHub Pages pelo `.github/workflows/pages.yml`,
+https://felpes-freitas.github.io/music-labs/): página única, PT/EN pelo idioma do navegador
+(botão PT/EN guarda em localStorage), botão de download do sistema detectado (API de releases:
+Windows .exe, macOS arm64/x64 pelo `userAgentData`, Linux AppImage) e os outros sistemas
+embaixo. O workflow copia o ícone e `docs/screenshots/*.webp` para `assets/`.
+
 **CI e release**: `.github/workflows/ci.yml` (typecheck/test/build) e `release.yml`
 (tag `v*` → electron-builder gera AppImage/deb, NSIS, DMG arm64/x64 e publica). Para lançar:
 `npm version minor && git push --follow-tags` (confirmar com o usuário antes).

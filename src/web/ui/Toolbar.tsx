@@ -479,6 +479,15 @@ interface FileDialogOpts {
   filters?: { name: string; extensions: string[] }[];
 }
 
+export interface UpdateInfo {
+  state: 'none' | 'installing' | 'available';
+  version?: string;
+  canAuto?: boolean;
+  url?: string;
+  asset?: string | null;
+  notes?: string;
+}
+
 declare global {
   interface Window {
     mlabsWindow?: {
@@ -496,6 +505,16 @@ declare global {
       saveDialog?(o: FileDialogOpts): Promise<string | null>;
       /** Mantém a tela ligada (true) ou deixa o sistema apagar (false). */
       keepAwake?(on: boolean): void;
+      /** Atualização pelos releases do GitHub (web/update.ts, desktop/updater.cjs). */
+      update?: {
+        startup(): Promise<UpdateInfo>;
+        prefs(): Promise<{ auto: boolean; version: string; canAuto: boolean; packaged: boolean }>;
+        setAuto(on: boolean): Promise<boolean>;
+        check(): Promise<UpdateInfo>;
+        install(): Promise<{ ok: boolean; manual?: boolean }>;
+        onProgress(cb: (p: { percent: number; done?: boolean }) => void): void;
+        onError(cb: (p: { message: string }) => void): void;
+      };
     };
   }
 }

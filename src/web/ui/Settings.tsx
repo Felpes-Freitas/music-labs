@@ -8,14 +8,16 @@ import { audio, audioBuffer, AUDIO_BUFFERS, type RecChannels } from '../audio';
 import { api, emit, toast } from '../state';
 import { rgbPrefs, setRgbPrefs, type RgbPrefs } from '../rgb';
 import { KEY_LAYOUTS, keyLayout, setKeyLayout } from '../pianokeys';
+import { offerUpdate } from '../update';
 
-type Section = 'aparencia' | 'audio' | 'rgb' | 'bibliotecas' | 'atalhos';
+type Section = 'aparencia' | 'audio' | 'rgb' | 'bibliotecas' | 'atalhos' | 'atualizacoes';
 const SECTIONS: { id: Section; label: string; icon: string }[] = [
   { id: 'aparencia', label: 'Aparência', icon: 'sparkle' },
   { id: 'audio', label: 'Áudio e gravação', icon: 'wave' },
   { id: 'rgb', label: 'Iluminação RGB', icon: 'sparkle' },
   { id: 'bibliotecas', label: 'Bibliotecas', icon: 'folder' },
   { id: 'atalhos', label: 'Teclado e atalhos', icon: 'piano' },
+  { id: 'atualizacoes', label: 'Atualizações', icon: 'down' },
 ];
 
 let open: Section | null = null;
@@ -76,6 +78,7 @@ export function SettingsHost() {
             {sec === 'rgb' && <RgbSection />}
             {sec === 'bibliotecas' && <Libraries />}
             {sec === 'atalhos' && <Shortcuts />}
+            {sec === 'atualizacoes' && <Updates />}
           </div>
         </div>
       </div>
@@ -621,6 +624,64 @@ function LatencySection() {
       <p class="set-note">
         A calibração toca 8 cliques e mede quanto tempo eles demoram para voltar pela entrada. <b>Com caixas de som</b>: só aperte e fique em silêncio (o microfone ouve os cliques). <b>Com fone</b>: toque junto com cada clique (uma palhetada abafada na guitarra, ou uma batida perto do microfone). Depois disso, o que você grava cai em cima do tempo.
       </p>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- atualizações
+
+function Updates() {
+  const u = window.mlabsWindow?.update;
+  const [p, setP] = useState<{ auto: boolean; version: string; canAuto: boolean; packaged: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    u?.prefs().then(setP);
+  }, []);
+  if (!u)
+    return (
+      <section class="set-group">
+        <h3>Atualizações</h3>
+        <p class="set-note">A atualização automática é do app desktop. Aqui no navegador, baixe as versões novas em github.com/Felpes-Freitas/music-labs/releases.</p>
+      </section>
+    );
+  if (!p) return null;
+  const check = async () => {
+    setBusy(true);
+    try {
+      const info = await u.check();
+      if (info.state === 'available') await offerUpdate(info);
+      else toast(`Você já está na versão mais nova (${p.version})`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section class="set-group">
+      <h3>Atualizações</h3>
+      <label class="set-check">
+        <input
+          type="checkbox"
+          checked={p.auto}
+          onChange={async () => {
+            await u.setAuto(!p.auto);
+            setP({ ...p, auto: !p.auto });
+          }}
+        />
+        <span>
+          <b>Atualizar automaticamente</b>
+          <small>
+            {p.canAuto
+              ? 'Ao abrir, se houver versão nova no GitHub, o Music Labs baixa e instala antes de carregar o projeto. Desligado, ele só avisa e você decide quando atualizar.'
+              : 'Neste sistema a instalação é feita pelo instalador (macOS sem assinatura ou pacote .deb): o Music Labs avisa quando sair versão nova e abre o download.'}
+          </small>
+        </span>
+      </label>
+      <div class="set-row">
+        <span class="set-note">Versão instalada: <b>{p.version}</b>{p.packaged ? '' : ' (rodando a partir do código: sem atualização automática)'}</span>
+        <button disabled={busy} onClick={check}>
+          {busy ? 'Procurando…' : 'Procurar agora'}
+        </button>
+      </div>
     </section>
   );
 }

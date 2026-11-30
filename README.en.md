@@ -71,7 +71,10 @@ engine runs in Node for offline rendering and mix analysis.
 
 ## Install
 
-Download the installer for your system from [Releases](https://github.com/Felpes-Freitas/music-labs/releases):
+From the [install page](https://felpes-freitas.github.io/music-labs/) (it suggests the download
+for your system) or from [Releases](https://github.com/Felpes-Freitas/music-labs/releases). On
+Windows and the AppImage the app updates itself (Settings → Atualizações); on macOS and the
+`.deb` it tells you when a new version is out.
 
 | System | File | Notes |
 | --- | --- | --- |

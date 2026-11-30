@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Music Labs — DAW open source</title>
+<meta name="description" content="Music Labs: DAW open source para Linux, Windows e macOS, com rack de canais, piano roll, playlist, mixer e um servidor MCP para produzir junto com o Claude.">
+<link rel="icon" href="assets/icon.png">
+<meta property="og:title" content="Music Labs">
+<meta property="og:description" content="DAW open source para Linux, Windows e macOS.">
+<meta property="og:image" content="assets/visao-geral.webp">
+<style>
+  :root {
+    --bg: #101416; --bg2: #161b1e; --card: #1b2125; --line: #2a3237; --text: #e3e8eb; --dim: #94a1a8;
+    --acc: #f2a33a; --acc-ink: #1a1206; --rad: 10px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, -apple-system, 'Segoe UI', Roboto, Ubuntu, sans-serif; }
+  a { color: var(--acc); }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+  header { position: sticky; top: 0; z-index: 5; background: rgba(16, 20, 22, 0.86); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  header .wrap { display: flex; align-items: center; gap: 18px; height: 56px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); text-decoration: none; letter-spacing: 0.02em; }
+  .brand img { width: 28px; height: 28px; }
+  nav { display: flex; gap: 18px; margin-left: auto; }
+  nav a { color: var(--dim); text-decoration: none; font-size: 14px; }
+  nav a:hover { color: var(--text); }
+  .lang { display: flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+  .lang button { background: none; border: 0; color: var(--dim); padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+  .lang button.on { background: var(--acc); color: var(--acc-ink); font-weight: 700; }
+
+  .hero { text-align: center; padding: 64px 0 28px; }
+  .hero img.logo { width: 96px; height: 96px; }
+  .hero h1 { font-size: clamp(36px, 6vw, 56px); margin: 12px 0 6px; letter-spacing: -0.01em; }
+  .hero p.tag { font-size: 19px; color: var(--dim); max-width: 680px; margin: 0 auto; }
+  .dl { margin: 30px auto 6px; display: inline-flex; flex-direction: column; align-items: center; gap: 10px; }
+  .btn { display: inline-flex; align-items: center; gap: 10px; background: var(--acc); color: var(--acc-ink); text-decoration: none; font-weight: 700; font-size: 18px; padding: 14px 26px; border-radius: var(--rad); transition: transform 0.12s, filter 0.12s; }
+  .btn:hover { transform: translateY(-1px); filter: brightness(1.06); }
+  .btn svg { width: 20px; height: 20px; }
+  .dl small { color: var(--dim); font-size: 13px; }
+  .others { margin-top: 6px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .others a { font-size: 13px; color: var(--text); text-decoration: none; border: 1px solid var(--line); background: var(--bg2); border-radius: 999px; padding: 5px 12px; }
+  .others a:hover { border-color: var(--acc); }
+  .shot { margin: 34px auto 0; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5); }
+  .shot img { display: block; width: 100%; height: auto; }
+
+  section { padding: 56px 0 8px; }
+  h2 { font-size: 28px; margin: 0 0 18px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--rad); padding: 18px 20px; }
+  .card h3 { margin: 0 0 6px; font-size: 17px; }
+  .card p { margin: 0; color: var(--dim); font-size: 15px; }
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+  .gallery figure { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--rad); overflow: hidden; }
+  .gallery img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; }
+  .gallery figcaption { padding: 10px 14px; font-size: 14px; color: var(--dim); }
+  .gallery figcaption b { color: var(--text); }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--dim); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; }
+  td code, p code, pre { font-family: ui-monospace, 'JetBrains Mono', Menlo, monospace; font-size: 13.5px; }
+  td code, p code { background: var(--bg2); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
+  pre { background: var(--bg2); border: 1px solid var(--line); border-radius: var(--rad); padding: 14px 16px; overflow-x: auto; }
+  footer { margin-top: 56px; border-top: 1px solid var(--line); padding: 26px 0 40px; color: var(--dim); font-size: 14px; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space-between; }
+  @media (max-width: 720px) { nav { display: none; } .lang { margin-left: auto; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="brand" href="#"><img src="assets/icon.png" alt="">Music Labs</a>
+    <nav>
+      <a href="#recursos" data-i18n="nav.features"></a>
+      <a href="#galeria" data-i18n="nav.gallery"></a>
+      <a href="#instalar" data-i18n="nav.install"></a>
+      <a href="#mcp">MCP</a>
+      <a href="https://github.com/Felpes-Freitas/music-labs">GitHub</a>
+    </nav>
+    <div class="lang" role="group" aria-label="Idioma / Language">
+      <button data-lang="pt">PT</button>
+      <button data-lang="en">EN</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="hero">
+    <img class="logo" src="assets/icon.png" alt="">
+    <h1>Music Labs</h1>
+    <p class="tag" data-i18n="tagline"></p>
+    <div class="dl">
+      <a class="btn" id="dl-main" href="https://github.com/Felpes-Freitas/music-labs/releases/latest">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M6 11l6 6 6-6M4 21h16"/></svg>
+        <span id="dl-label" data-i18n="download"></span>
+      </a>
+      <small id="dl-info"></small>
+      <div class="others" id="dl-others"></div>
+    </div>
+    <div class="shot"><img src="assets/visao-geral.webp" alt="" data-i18n-alt="shotAlt"></div>
+  </div>
+
+  <section id="recursos">
+    <h2 data-i18n="features.title"></h2>
+    <div class="grid" id="features"></div>
+  </section>
+
+  <section id="galeria">
+    <h2 data-i18n="gallery.title"></h2>
+    <div class="gallery" id="gallery"></div>
+  </section>
+
+  <section id="instalar">
+    <h2 data-i18n="install.title"></h2>
+    <table>
+      <thead><tr><th data-i18n="install.system"></th><th data-i18n="install.file"></th><th data-i18n="install.note"></th></tr></thead>
+      <tbody id="install"></tbody>
+    </table>
+    <p data-i18n="install.after"></p>
+  </section>
+
+  <section id="mcp">
+    <h2 data-i18n="mcp.title"></h2>
+    <p data-i18n="mcp.text"></p>
+    <pre>claude mcp add -s user musiclabs -- node /caminho/para/music-labs/build/mcp.mjs</pre>
+    <p data-i18n="mcp.after"></p>
+  </section>
+
+  <section id="codigo">
+    <h2 data-i18n="source.title"></h2>
+    <p data-i18n="source.text"></p>
+    <pre>git clone https://github.com/Felpes-Freitas/music-labs.git
+cd music-labs
+npm ci
+npm run build
+npm run app</pre>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span data-i18n="footer.license"></span>
+    <span><a href="https://github.com/Felpes-Freitas/music-labs">GitHub</a> · <a href="https://github.com/Felpes-Freitas/music-labs/releases" data-i18n="footer.releases"></a></span>
+  </div>
+</footer>
+
+<script>
+const REPO = 'Felpes-Freitas/music-labs';
+const RELEASES = `https://github.com/${REPO}/releases/latest`;
+
+const T = {
+  pt: {
+    'nav.features': 'Recursos', 'nav.gallery': 'Galeria', 'nav.install': 'Instalar',
+    tagline: 'DAW open source para Linux, Windows e macOS. Rack de canais, piano roll, playlist e mixer, um sintetizador espectral próprio e um servidor MCP para produzir música junto com o Claude.',
+    download: 'Baixar', downloadFor: 'Baixar para {os}', version: 'Versão {v} · grátis e open source (GPL-3.0)',
+    versionUnknown: 'Grátis e open source (GPL-3.0)', otherSystems: 'Outros sistemas:',
+    mobile: 'O Music Labs é um app para computador. Escolha o sistema:',
+    shotAlt: 'Music Labs tocando um projeto: playlist com o arranjo completo e o mixer com os medidores ativos',
+    os: { windows: 'Windows', macArm: 'macOS (Apple Silicon)', macIntel: 'macOS (Intel)', appimage: 'Linux (AppImage)', deb: 'Linux (.deb)' },
+    'features.title': 'Destaques',
+    features: [
+      ['Fluxo de trabalho clássico', 'Rack de canais com step sequencer, piano roll, playlist com tracks infinitas e mixer com 16 inserts, roteamento e sidechain.'],
+      ['Instrumentos próprios', 'Prisma (sintetizador aditivo espectral), Synth subtrativo, Sampler, Drum Synth, Pluck, FM e um Soundpad 4×4.'],
+      ['Voz e guitarra de verdade', 'Amp com cadeia de pedais e gravação inteligente, Melodify para afinar nota por nota e Stitcher para costurar os melhores takes.'],
+      ['Produza com o Claude', 'Um servidor MCP que cria canais, escreve notas, arranja, mixa e analisa o resultado, com tudo aparecendo ao vivo na interface.'],
+      ['Nada é destrutivo', 'Todo áudio editado guarda o original; as edições podem ser desligadas e religadas.'],
+      ['Abre projetos .flp', 'Canais, patterns, notas, playlist e roteamento do mixer de projetos do FL Studio.'],
+      ['Tom geral da música', 'Um knob muda o tom de tudo sem mudar o andamento; bateria e percussão ficam como estão.'],
+      ['Atualiza sozinho', 'O app procura versões novas no GitHub e se atualiza (ou só avisa, se você preferir).'],
+    ],
+    'gallery.title': 'Galeria',
+    gallery: [
+      ['playlist', 'Playlist', 'arranjo completo com patterns coloridos por instrumento.'],
+      ['piano-roll', 'Piano roll', 'notas, velocity, escalas e ghost notes.'],
+      ['prisma', 'Prisma', 'sintetizador aditivo espectral com filtro, envelopes e efeitos no canal.'],
+      ['soundpad', 'Soundpad', '16 pads tocados pelo teclado do computador.'],
+      ['amp', 'Amp', 'cadeia de pedais reordenável e gravações de guitarra na playlist.'],
+      ['melodify', 'Melodify', 'cada nota cantada ou tocada vira um bloco editável.'],
+    ],
+    'install.title': 'Instalar', 'install.system': 'Sistema', 'install.file': 'Arquivo', 'install.note': 'Observação',
+    install: [
+      ['Linux', 'appimage', '.AppImage', 'Precisa do <code>libfuse2</code> (<code>sudo apt install libfuse2</code>). Dê permissão de execução e abra. Atualiza sozinho.'],
+      ['Linux (Debian/Ubuntu)', 'deb', '.deb', 'Instale com <code>sudo apt install ./MusicLabs-…deb</code>. O app avisa quando sair versão nova.'],
+      ['Windows', 'windows', '.exe', 'O instalador ainda não é assinado: no aviso do SmartScreen, clique em “Mais informações” e “Executar assim mesmo”. Atualiza sozinho.'],
+      ['macOS (Apple Silicon)', 'macArm', '.dmg', 'Sem assinatura: na primeira vez, clique com o botão direito no app e escolha “Abrir” (ou libere em Ajustes › Privacidade e Segurança). O app avisa quando sair versão nova.'],
+      ['macOS (Intel)', 'macIntel', '.dmg', 'Mesmo procedimento acima.'],
+    ],
+    'install.after': 'O ffmpeg vem embutido. Na primeira abertura o Music Labs procura as pastas de samples das DAWs instaladas (FL Studio, Ableton Live, Bitwig, LMMS, Splice…; no Linux também dentro do Wine) e usa os samples onde eles estão.',
+    'mcp.title': 'Produzir com o Claude (MCP)',
+    'mcp.text': 'O servidor MCP conversa com o app aberto e sobe o servidor sozinho se o app estiver fechado. Ele fica no repositório: depois de <code>npm ci &amp;&amp; npm run build</code>,',
+    'mcp.after': 'Toda edição do Claude aparece na hora na interface: canais, notas, arranjo, mixer, automações, render e análise da mix.',
+    'source.title': 'Rodar a partir do código', 'source.text': 'Requer Node.js 22 ou mais novo.',
+    'footer.license': 'Music Labs · GPL-3.0-or-later', 'footer.releases': 'Todas as versões',
+  },
+  en: {
+    'nav.features': 'Features', 'nav.gallery': 'Gallery', 'nav.install': 'Install',
+    tagline: 'Open source DAW for Linux, Windows and macOS. Channel rack, piano roll, playlist and mixer, its own spectral synthesizer and an MCP server to make music together with Claude.',
+    download: 'Download', downloadFor: 'Download for {os}', version: 'Version {v} · free and open source (GPL-3.0)',
+    versionUnknown: 'Free and open source (GPL-3.0)', otherSystems: 'Other systems:',
+    mobile: 'Music Labs is a desktop app. Pick your system:',
+    shotAlt: 'Music Labs playing a project: playlist with the full arrangement and the mixer with live meters',
+    os: { windows: 'Windows', macArm: 'macOS (Apple Silicon)', macIntel: 'macOS (Intel)', appimage: 'Linux (AppImage)', deb: 'Linux (.deb)' },
+    'features.title': 'Highlights',
+    features: [
+      ['Classic workflow', 'Channel rack with step sequencer, piano roll, playlist with endless tracks and a mixer with 16 inserts, routing and sidechain.'],
+      ['Its own instruments', 'Prisma (additive spectral synth), subtractive Synth, Sampler, Drum Synth, Pluck, FM and a 4×4 Soundpad.'],
+      ['Real voice and guitar', 'Amp with a pedal chain and smart recording, Melodify to tune note by note and Stitcher to stitch together the best takes.'],
+      ['Make music with Claude', 'An MCP server that creates channels, writes notes, arranges, mixes and analyzes the result, all showing up live in the interface.'],
+      ['Nothing is destructive', 'Every edited audio keeps the original; edits can be turned off and on again.'],
+      ['Opens .flp projects', 'Channels, patterns, notes, playlist and mixer routing from FL Studio projects.'],
+      ['Song key', 'One knob changes the key of everything without changing the tempo; drums and percussion stay as they are.'],
+      ['Updates itself', 'The app looks for new versions on GitHub and updates itself (or just lets you know, if you prefer).'],
+    ],
+    'gallery.title': 'Gallery',
+    gallery: [
+      ['playlist', 'Playlist', 'the full arrangement with patterns colored by instrument.'],
+      ['piano-roll', 'Piano roll', 'notes, velocity, scales and ghost notes.'],
+      ['prisma', 'Prisma', 'additive spectral synth with filter, envelopes and channel effects.'],
+      ['soundpad', 'Soundpad', '16 pads played with the computer keyboard.'],
+      ['amp', 'Amp', 'reorderable pedal chain and guitar recordings on the playlist.'],
+      ['melodify', 'Melodify', 'every sung or played note becomes an editable block.'],
+    ],
+    'install.title': 'Install', 'install.system': 'System', 'install.file': 'File', 'install.note': 'Note',
+    install: [
+      ['Linux', 'appimage', '.AppImage', 'Needs <code>libfuse2</code> (<code>sudo apt install libfuse2</code>). Make it executable and open it. Updates itself.'],
+      ['Linux (Debian/Ubuntu)', 'deb', '.deb', 'Install with <code>sudo apt install ./MusicLabs-…deb</code>. The app tells you when a new version is out.'],
+      ['Windows', 'windows', '.exe', 'The installer is not signed yet: on the SmartScreen warning, click “More info” and “Run anyway”. Updates itself.'],
+      ['macOS (Apple Silicon)', 'macArm', '.dmg', 'Not signed: the first time, right-click the app and choose “Open” (or allow it in Settings › Privacy & Security). The app tells you when a new version is out.'],
+      ['macOS (Intel)', 'macIntel', '.dmg', 'Same as above.'],
+    ],
+    'install.after': 'ffmpeg is bundled. On first launch Music Labs looks for the sample folders of installed DAWs (FL Studio, Ableton Live, Bitwig, LMMS, Splice…; on Linux also inside Wine) and uses the samples where they are. The interface is currently in Brazilian Portuguese.',
+    'mcp.title': 'Make music with Claude (MCP)',
+    'mcp.text': 'The MCP server talks to the open app and starts the server by itself if the app is closed. It lives in the repository: after <code>npm ci &amp;&amp; npm run build</code>,',
+    'mcp.after': 'Every edit Claude makes shows up live in the interface: channels, notes, arrangement, mixer, automation, rendering and mix analysis.',
+    'source.title': 'Run from source', 'source.text': 'Requires Node.js 22 or newer.',
+    'footer.license': 'Music Labs · GPL-3.0-or-later', 'footer.releases': 'All versions',
+  },
+};
+
+// arquivos do release por sistema
+const ASSET = {
+  windows: /-win-.*\.exe$/i,
+  macArm: /-mac-arm64\.dmg$/i,
+  macIntel: /-mac-x64\.dmg$/i,
+  appimage: /\.AppImage$/i,
+  deb: /\.deb$/i,
+};
+let release = null; // { version, assets: { key: url } }
+let osKey = 'appimage';
+let mobile = false;
+let lang = 'en';
+
+function pickLang() {
+  const saved = localStorage.getItem('ml.lang');
+  if (saved && T[saved]) return saved;
+  const langs = navigator.languages?.length ? navigator.languages : [navigator.language || 'en'];
+  return langs.some((l) => /^pt\b/i.test(l)) ? 'pt' : 'en';
+}
+
+async function detectOs() {
+  const ua = navigator.userAgent;
+  const uad = navigator.userAgentData;
+  const plat = ((uad && uad.platform) || navigator.platform || '').toLowerCase();
+  if (/android|iphone|ipad|ipod/i.test(ua) || (uad && uad.mobile)) mobile = true;
+  if (/win/.test(plat) || /Windows/.test(ua)) return 'windows';
+  if (/mac/.test(plat) || /Macintosh|Mac OS X/.test(ua)) {
+    // Apple Silicon é o mais comum hoje; o Chromium diz a arquitetura de verdade
+    try {
+      const h = uad && (await uad.getHighEntropyValues(['architecture']));
+      if (h && h.architecture === 'x86') return 'macIntel';
+    } catch {}
+    return 'macArm';
+  }
+  // Linux: Debian/Ubuntu pelo navegador não dá para saber; o AppImage roda em todos
+  return 'appimage';
+}
+
+async function loadRelease() {
+  try {
+    const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } });
+    if (!r.ok) return;
+    const d = await r.json();
+    const assets = {};
+    for (const [k, re] of Object.entries(ASSET)) {
+      const a = (d.assets || []).find((x) => re.test(x.name));
+      if (a) assets[k] = a.browser_download_url;
+    }
+    release = { version: String(d.tag_name || '').replace(/^v/, ''), assets };
+  } catch {}
+}
+
+function render() {
+  const t = T[lang];
+  document.documentElement.lang = lang === 'pt' ? 'pt-BR' : 'en';
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    const v = t[el.dataset.i18n];
+    if (typeof v === 'string') el.innerHTML = v;
+  });
+  document.querySelectorAll('[data-i18n-alt]').forEach((el) => (el.alt = t[el.dataset.i18nAlt]));
+  document.querySelectorAll('.lang button').forEach((b) => b.classList.toggle('on', b.dataset.lang === lang));
+
+  // download principal pelo sistema
+  const url = (k) => (release && release.assets[k]) || RELEASES;
+  const main = document.getElementById('dl-main');
+  main.href = url(osKey);
+  document.getElementById('dl-label').textContent = mobile ? t.download : t.downloadFor.replace('{os}', t.os[osKey]);
+  document.getElementById('dl-info').textContent = mobile ? t.mobile : release && release.version ? t.version.replace('{v}', release.version) : t.versionUnknown;
+  const others = document.getElementById('dl-others');
+  others.innerHTML = '';
+  for (const k of Object.keys(ASSET)) {
+    if (k === osKey && !mobile) continue;
+    const a = document.createElement('a');
+    a.href = url(k);
+    a.textContent = t.os[k];
+    others.appendChild(a);
+  }
+
+  document.getElementById('features').innerHTML = t.features.map(([h, p]) => `<div class="card"><h3>${h}</h3><p>${p}</p></div>`).join('');
+  document.getElementById('gallery').innerHTML = t.gallery
+    .map(([img, h, p]) => `<figure><img src="assets/${img}.webp" alt="${h}" loading="lazy"><figcaption><b>${h}</b> — ${p}</figcaption></figure>`)
+    .join('');
+  document.getElementById('install').innerHTML = t.install
+    .map(([sys, k, ext, note]) => `<tr><td>${sys}</td><td><a href="${url(k)}"><code>MusicLabs-${release && release.version ? release.version : '…'}${ext}</code></a></td><td>${note}</td></tr>`)
+    .join('');
+}
+
+document.querySelectorAll('.lang button').forEach((b) =>
+  b.addEventListener('click', () => {
+    lang = b.dataset.lang;
+    localStorage.setItem('ml.lang', lang);
+    render();
+  }),
+);
+
+lang = pickLang();
+render();
+Promise.all([detectOs().then((k) => (osKey = k)), loadRelease()]).then(render);
+</script>
+</body>
+</html>

@@ -68,7 +68,10 @@ engine roda no Node para render offline e análise de mix.
 
 ## Instalar
 
-Baixe o instalador do seu sistema em [Releases](https://github.com/Felpes-Freitas/music-labs/releases):
+Pela [página de instalação](https://felpes-freitas.github.io/music-labs/) (já sugere o
+download do seu sistema) ou em [Releases](https://github.com/Felpes-Freitas/music-labs/releases).
+No Windows e no AppImage o app se atualiza sozinho (Configurações → Atualizações); no macOS e
+no `.deb` ele avisa quando sair versão nova.
 
 | Sistema | Arquivo | Observação |
 | --- | --- | --- |

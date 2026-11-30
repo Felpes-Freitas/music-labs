@@ -18,6 +18,8 @@ interface ConfirmReq {
   title: string;
   message?: string;
   ok?: string;
+  /** Texto do botão de cancelar (padrão "Cancelar"). */
+  cancel?: string;
   danger?: boolean;
   resolve: (v: boolean) => void;
 }
@@ -118,7 +120,7 @@ export function DialogHost() {
           </label>
         )}
         <div class="dlg-btns">
-          {req.kind !== 'info' && <button onClick={cancel}>Cancelar</button>}
+          {req.kind !== 'info' && <button onClick={cancel}>{(req.kind === 'confirm' && req.cancel) || 'Cancelar'}</button>}
           <button class={req.kind === 'confirm' && req.danger ? 'danger' : 'on'} onClick={accept}>
             {req.kind === 'info' ? 'OK' : req.ok ?? 'OK'}
           </button>

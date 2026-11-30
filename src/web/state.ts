@@ -76,6 +76,8 @@ export const state = {
   hint: '' as string,
   /** Tela de carregamento (samples do projeto); null quando pronto. */
   loading: null as null | { done: number; total: number; label: string; pending: number },
+  /** Atualizando o app (web/update.ts): a tela de carregamento mostra o download. */
+  updating: null as null | { version: string; percent: number; done?: boolean },
   /** O navegador bloqueou o som: falta um clique para ligar. */
   needsClick: false,
   /** Incrementa a cada mudança no projeto: os canvas usam isso para repintar. */

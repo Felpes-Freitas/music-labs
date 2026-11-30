@@ -1,4 +1,5 @@
 import { PAD_COUNT, padKey, padNote } from '../core/pads';
+import { startUpdates } from './update';
 import { toggleTool } from './tools';
 import { padHit } from './ui/PadsPanel';
 import { rgbKey, rgbKeysReleased } from './rgb';
@@ -203,8 +204,23 @@ function CountInOverlay() {
 
 function LoadingScreen() {
   const s = useApp();
-  if (!s.loading && !s.needsClick) return null;
+  if (!s.loading && !s.needsClick && !s.updating) return null;
   const l = s.loading;
+  const up = s.updating;
+  if (up)
+    return (
+      <div class="loading">
+        <div class="loading-box">
+          <LogoMark progress={up.percent} />
+          <h1 class="brand">
+            <span class="brand-a">MUSIC</span>
+            <span class="brand-b">LABS</span>
+          </h1>
+          <div class="loading-title">{up.done ? `Versão ${up.version} pronta` : `Atualizando para a versão ${up.version} · ${up.percent}%`}</div>
+          <div class="loading-label">{up.done ? 'Reiniciando o Music Labs…' : 'Baixando a versão nova do GitHub. O app reinicia sozinho quando terminar.'}</div>
+        </div>
+      </div>
+    );
   const pct = l && l.total ? Math.round((l.done / l.total) * 100) : 0;
   return (
     <div class="loading" onPointerDown={() => s.needsClick && audio.resume().then((ok) => ok && ((state.needsClick = false), toast('Áudio ligado')))}>
@@ -308,3 +324,4 @@ function App() {
 }
 
 render(<App />, document.getElementById('app')!);
+startUpdates();

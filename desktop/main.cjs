@@ -3,12 +3,15 @@
 const { app, BrowserWindow, ipcMain, shell, screen, dialog, powerSaveBlocker } = require('electron');
 const path = require('node:path');
 const http = require('node:http');
+const { setupUpdater } = require('./updater.cjs');
 
 const PORT = Number(process.env.MUSICLABS_PORT || 7717);
 const URL = `http://127.0.0.1:${PORT}`;
 const ROOT = path.join(__dirname, '..');
 
 app.setName('MusicLabs');
+// testes: outra pasta de dados (e outra trava de instância única) e janela escondida
+if (process.env.MUSICLABS_USER_DATA) app.setPath('userData', process.env.MUSICLABS_USER_DATA);
 
 // Abrir arquivos pelo sistema (duplo clique num .mlstudio ou .flp): a interface pergunta
 // antes de descartar alterações. Uma instância só: abrir outro arquivo vai para a janela aberta.
@@ -86,7 +89,7 @@ function createWindow() {
     },
   });
   win.once('ready-to-show', () => {
-    if (process.env.MUSICLABS_SHOT) return; // verificação: não aparece na tela
+    if (process.env.MUSICLABS_SHOT || process.env.MUSICLABS_HIDDEN) return; // verificação: não aparece na tela
     win.maximize();
     win.show();
   });
@@ -168,6 +171,16 @@ ipcMain.handle('dialog:save', async (e, o = {}) => {
   return r.canceled ? null : r.filePath ?? null;
 });
 ipcMain.handle('win:isMax', (e) => BrowserWindow.fromWebContents(e.sender)?.isMaximized() ?? false);
+
+// Atualização pelos releases do GitHub (desktop/updater.cjs)
+setupUpdater({
+  getWindow: () => BrowserWindow.getAllWindows()[0] ?? null,
+  // antes de reiniciar na versão nova: grava o projeto e solta o teclado RGB
+  beforeRestart: async () => {
+    quitting = true;
+    if (serverMod) await Promise.resolve(serverMod.shutdown ? serverMod.shutdown() : serverMod.flushState?.()).catch(() => {});
+  },
+});
 
 app.whenReady().then(async () => {
   await ensureServer();
