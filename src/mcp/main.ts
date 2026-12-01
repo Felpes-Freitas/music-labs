@@ -353,7 +353,7 @@ tool(
 
 tool(
   'update_channel',
-  'Altera um canal: nome, volume (dB), pan, nota raiz (root: a tecla que toca o som na altura original, ex. "D4"; equivale a transpor; em instrumentos multi-sample a troca de sample acompanha), ajuste fino em cents (fine, -100..100; no sampler, pitchMode "stretch" muda o tom sem mudar o andamento e "resample" reamostra), mute, insert do mixer, preset, tipo ou parâmetros do instrumento.',
+  'Altera um canal: arpejador (arp), nome, volume (dB), pan, nota raiz (root: a tecla que toca o som na altura original, ex. "D4"; equivale a transpor; em instrumentos multi-sample a troca de sample acompanha), ajuste fino em cents (fine, -100..100; no sampler, pitchMode "stretch" muda o tom sem mudar o andamento e "resample" reamostra), mute, insert do mixer, preset, tipo ou parâmetros do instrumento.',
   {
     channel: ref,
     name: z.string().optional(),
@@ -363,6 +363,16 @@ tool(
     root: z.union([z.string(), z.number()]).optional(),
     fine: z.number().min(-100).max(100).optional(),
     pitchMode: z.enum(['stretch', 'resample']).optional(),
+    arp: z
+      .object({
+        on: z.boolean().optional(),
+        mode: z.enum(['up', 'down', 'pingpong', 'pingpong2', 'random']).optional(),
+        octaves: z.number().min(1).max(4).optional(),
+        rate: z.number().optional().describe('notas por tempo: 1=1/4, 2=1/8, 3=1/8 tercina, 4=1/16, 6=1/16 tercina, 8=1/32'),
+        gate: z.number().min(0.05).max(1).optional().describe('duração de cada nota em relação ao passo'),
+      })
+      .optional()
+      .describe('arpejador: notas tocadas juntas (acordes do pattern ou ao vivo) viram arpejo no ritmo da música. up/down (down começa na oitava de cima), pingpong (sobe e desce sem repetir as pontas), pingpong2 (repete as pontas), random; octaves 1-4'),
     ignoreTranspose: z.boolean().nullable().optional().describe('tom geral (set_project transpose): true = este canal não muda de tom, false = muda, null = padrão (bateria/Soundpad/percussão ignoram)'),
     mute: z.boolean().optional(),
     insert: z.union([z.number(), z.string()]).optional(),

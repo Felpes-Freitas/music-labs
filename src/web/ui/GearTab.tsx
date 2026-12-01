@@ -3,6 +3,7 @@
 
 import { useEffect, useRef } from 'preact/hooks';
 import { TransposeToggle } from './ChannelMix';
+import { ArpCard } from './ArpCard';
 import type { Channel } from '../../core/model';
 import { noteName } from '../../core/model';
 import { set } from '../../core/ops';
@@ -56,6 +57,7 @@ export function GearTab(p: { ch: Channel }) {
   const bool = (k: string) => ch.params[k] === true;
   return (
     <div class="gear">
+      <ArpCard ch={ch} />
       <section class="gear-card">
         <h4>Nota raiz</h4>
         <RootPicker ch={ch} />

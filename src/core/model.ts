@@ -54,6 +54,8 @@ export interface Channel {
    * bateria, Soundpad e samples de percussão ignoram e o resto acompanha (core/transpose.ts).
    */
   ignoreTranspose?: boolean;
+  /** Arpejador do canal (core/arp.ts): notas seguradas juntas viram um arpejo no ritmo da música. */
+  arp?: Partial<import('./arp.js').ArpSettings>;
 }
 
 /** Ferramentas que viram canais no rack. */

@@ -9,6 +9,7 @@ import { Fx, FxContext, createEffect } from './effects.js';
 import { PitchShifter, panGains } from './dsp.js';
 import { ANALYZER_SIZE, analyzeSpectrum } from './analyzer.js';
 import { ampLive, rawOf } from './reamp.js';
+import { Arpeggiator, arpSettings } from './arp.js';
 import { followsTranspose, projectTranspose, TRANSPOSE_MAX, TRANSPOSE_MIN } from './transpose.js';
 
 export const BLOCK = 128;
@@ -26,6 +27,8 @@ interface ChannelState {
   amp?: Map<string, { fx: Fx; sig: string; autoSig?: string }>;
   /** Tocando o bruto pelos pedais em tempo real (core/reamp.ts ampLive). */
   ampLive?: boolean;
+  /** Arpejador do canal (core/arp.ts), criado quando ligado. */
+  arp?: Arpeggiator;
 }
 
 interface InsertState {
@@ -323,11 +326,17 @@ export class Engine {
     // parar sempre volta a agulha: ao começo da área selecionada (o loop), ou da música
     if (rewind) this.tick = this.mode !== 'song' ? 0 : this.region ? this.region[0] : this.project?.loop ? this.project.loop.start : 0;
     this.collectFrom = null;
-    for (const c of this.channels.values()) c.inst.allOff();
+    for (const c of this.channels.values()) {
+      c.inst.allOff();
+      c.arp?.clear();
+    }
   }
   /** Corta tudo: notas e caudas de efeitos (reverb, delay...), recriando os efeitos zerados. */
   panic() {
-    for (const c of this.channels.values()) c.inst.hardStop();
+    for (const c of this.channels.values()) {
+      c.inst.hardStop();
+      c.arp?.clear();
+    }
     const p = this.project;
     if (!p) return;
     const fresh = (rec: { fx: Fx; autoSig?: string }, params: Record<string, unknown> | undefined) => {
@@ -354,6 +363,14 @@ export class Engine {
     const real = key + ch.pitch + semi;
     // o liveOff solta a mesma tecla mesmo que o tom geral mude no meio
     this.liveKeys.set(`${channelId}:${key}`, real);
+    // arpejador ligado: a tecla entra no arpejo (ele decide o que tocar e quando)
+    if (arpSettings(ch.arp).on) {
+      (c.arp ??= new Arpeggiator()).press(real, vel, gateTicks === null ? null : gate);
+      c.quiet = 0;
+      this.flashes.add(channelId);
+      if (channelId === this.watched) this.lit.set(key, gateTicks === null ? Infinity : gate);
+      return;
+    }
     c.inst.noteOn({ key: real, vel, gate, pan: 0, detune: detuneFor(ch, frac) });
     c.quiet = 0;
     this.flashes.add(channelId);
@@ -375,6 +392,7 @@ export class Engine {
     const id = `${channelId}:${key}`;
     const real = this.liveKeys.get(id) ?? key + ch.pitch;
     this.liveKeys.delete(id);
+    c.arp?.release(real);
     for (const v of (c.inst as any).voices) if (v.key === real && v.gate > 1e9) {
       v.gate = 0;
       v.release();
@@ -532,7 +550,10 @@ export class Engine {
             // Fim da música: para no fim, como num player.
             this.playing = false;
             this.tick = 0;
-            for (const c of this.channels.values()) c.inst.allOff();
+            for (const c of this.channels.values()) {
+      c.inst.allOff();
+      c.arp?.clear();
+    }
             break;
           }
         }
@@ -596,7 +617,21 @@ export class Engine {
         const r = rawOf(p, c);
         return !!r && this.samples.has(r);
       });
-      if (!evs && !clipsIn?.length && !st.inst.busy && (!(fxOn || stretch || live) || st.quiet > this.sr * 4)) continue;
+      // arpejador: as notas (da sequência e as seguradas ao vivo) viram o arpejo
+      const arpS = arpSettings(ch.arp);
+      if (!arpS.on && st.arp) st.arp = undefined;
+      let arpEvs: Ev[] | undefined;
+      if (arpS.on && (evs || st.arp?.active)) {
+        const a = (st.arp ??= new Arpeggiator());
+        const tTick = this.playing && segs.length ? segs[0].t0 : null;
+        const notes = a.process(arpS, (evs ?? []).map((e) => ({ frame: e.frame, key: e.key, vel: e.vel, pan: e.pan, gateTicks: e.gateTicks })), n, tps, tTick);
+        // as teclas de entrada acendem no teclado da tela; o som é o do arpejo
+        if (evs && ch.id === this.watched) for (const e of evs) this.lit.set(e.played, Math.max(this.lit.get(e.played) ?? 0, e.frame + Math.max(1, Math.round(e.gateTicks / tps))));
+        if (evs) this.flashes.add(ch.id);
+        arpEvs = notes.map((x) => ({ ch: ch.id, frame: x.frame, key: x.key, played: -1, vel: x.vel, gateTicks: x.gateTicks, pan: x.pan }));
+      }
+      const notesIn = arpS.on ? (arpEvs?.length ? arpEvs : undefined) : evs;
+      if (!notesIn && !(arpS.on && st.arp?.active) && !clipsIn?.length && !st.inst.busy && (!(fxOn || stretch || live) || st.quiet > this.sr * 4)) continue;
       st.L.fill(0, 0, n);
       st.R.fill(0, 0, n);
       if (clipsIn) for (const c of clipsIn) this.mixClip(p, c, st.L, st.R, segs, tps, live ? rawOf(p, c) : null);
@@ -625,16 +660,16 @@ export class Engine {
           }
       }
       let pos = 0;
-      if (evs) {
-        evs.sort((x, y) => x.frame - y.frame);
-        for (const e of evs) {
+      if (notesIn) {
+        notesIn.sort((x, y) => x.frame - y.frame);
+        for (const e of notesIn) {
           if (e.frame > pos) st.inst.render(st.L, st.R, pos, e.frame);
           pos = e.frame;
           this.choke(ch, st);
           const gate = Math.max(1, Math.round(e.gateTicks / tps));
           st.inst.noteOn({ key: e.key, vel: e.vel, gate, pan: e.pan, slide: e.slide, detune: detuneFor(ch, frac) });
           this.flashes.add(ch.id);
-          if (ch.id === this.watched) this.lit.set(e.played, Math.max(this.lit.get(e.played) ?? 0, e.frame + gate));
+          if (ch.id === this.watched && e.played >= 0) this.lit.set(e.played, Math.max(this.lit.get(e.played) ?? 0, e.frame + gate));
         }
       }
       st.inst.render(st.L, st.R, pos, n);
@@ -679,7 +714,7 @@ export class Engine {
         const a = Math.abs(l) + Math.abs(r);
         if (a > peak) peak = a;
       }
-      st.quiet = evs || st.inst.busy || peak > 1e-5 ? 0 : st.quiet + n;
+      st.quiet = notesIn || st.arp?.active || st.inst.busy || peak > 1e-5 ? 0 : st.quiet + n;
     }
     // teclas acesas: conta o tempo das notas da sequência
     if (this.lit.size)

@@ -159,8 +159,9 @@ export function ChannelSettings() {
             <button class={tab === 'inst' ? 'on' : ''} onClick={() => setTab('inst')} data-hint="Controles do instrumento">
               Instrumento
             </button>
-            <button class={`gear-btn ${tab === 'gear' ? 'on' : ''}`} onClick={() => setTab('gear')} data-hint="Configurações: nota raiz, ajuste fino e reprodução do áudio">
+            <button class={`gear-btn ${tab === 'gear' ? 'on' : ''}`} onClick={() => setTab('gear')} data-hint="Configurações: arpejador, nota raiz, ajuste fino e reprodução do áudio">
               <Icon name="settings" size={13} />
+              {ch.arp?.on && <span class="arp-badge">ARP</span>}
             </button>
           </div>
         </div>

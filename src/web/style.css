@@ -396,6 +396,15 @@ input[type='checkbox'] { height: auto; accent-color: var(--acc); }
 .fine-val { min-width: 64px; text-align: right; font-size: 13px; }
 .radio { display: flex; align-items: center; gap: 4px; cursor: pointer; }
 .radio input { height: auto; }
+.arp-card .gear-row h4 { margin-right: auto; }
+.arp-switch { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 12px; color: var(--text2); }
+.arp-card.on .arp-switch { color: var(--acc); font-weight: 600; }
+.arp-body { display: flex; flex-direction: column; gap: 6px; }
+.arp-body.off { opacity: 0.45; }
+.arp-label { width: 70px; color: var(--dim); font-size: 11px; margin-right: 0 !important; }
+.arp-seg button { height: 22px; padding: 0 8px; font-size: 11px; }
+.arp-seg button.on { background: var(--acc); color: var(--acc-ink); }
+.arp-badge { margin-left: 4px; font-size: 9px; font-weight: 700; color: inherit; letter-spacing: 0.5px; }
 .gear-checks { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 12px; }
 .gear-checks label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 

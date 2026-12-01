@@ -5,6 +5,7 @@
 // BPM), mixer (resetar insert, copiar efeitos) e a lista de áudios do projeto.
 // Mesmo formato de actions.ts: (projeto, args) → { ops, result }.
 
+import { arpSettings } from './arp.js';
 import type { AudioItem, AutoTarget, Channel, Clip, Effect, InstrumentType, Note, Pattern, Project } from './model.js';
 import { PPQ, STEP, color, findPattern, makeInsert, noteName, parseNote, patternLength, ticksPerBar, uid } from './model.js';
 import { ins, rem, set, type Op } from './ops.js';
@@ -544,6 +545,8 @@ export function channelDetail(p: Project, ref: string) {
     mute: c.mute,
     root: noteName(60 - c.pitch),
     fineCents: c.fine,
+    ...(c.arp ? { arp: arpSettings(c.arp) } : {}),
+    ...(c.ignoreTranspose !== undefined ? { ignoreTranspose: c.ignoreTranspose } : {}),
     params: c.params,
     effects: (c.effects ?? []).map((e) => ({ id: e.id, type: e.type, enabled: e.enabled, mix: Math.round(e.mix * 1000) / 1000, params: e.params })),
     notesByPattern: Object.fromEntries(p.patterns.filter((pt) => pt.notes[c.id]?.length).map((pt) => [pt.name, pt.notes[c.id].length])),

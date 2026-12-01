@@ -2,6 +2,7 @@
 // Cada ação lê o projeto e devolve Ops; quem chama aplica e sincroniza.
 // O MCP expõe estas ações quase 1:1, e a interface reaproveita várias.
 
+import { arpSettings, type ArpSettings } from './arp.js';
 import type { AutoTarget, Channel, Clip, Effect, EffectType, InstrumentType, Note, Params, Pattern, Project, Track } from './model.js';
 import { MIXER_SIZE, PPQ, STEP, color, findChannel, findPattern, makeInsert, noteName as noteNameOf, parseNote, patternLength, ticksPerBar, uid } from './model.js';
 import { EFFECTS, INSTRUMENTS, defaults, presetParams, sanitizeParams } from './registry.js';
@@ -104,6 +105,8 @@ export function updateChannel(
     color?: string;
     /** true = não muda com o tom geral; false = muda; null = volta ao padrão do tipo. */
     ignoreTranspose?: boolean | null;
+    /** Arpejador: liga/desliga e ajustes (o que não vier fica como está). */
+    arp?: { on?: boolean; mode?: string; octaves?: number; rate?: number; gate?: number };
   },
 ): ActionResult {
   const ch = channelRef(p, a.channel);
@@ -112,6 +115,7 @@ export function updateChannel(
   if (a.root !== undefined) ops.push(set([...path, 'pitch'], 60 - parseNote(a.root)));
   if (a.fine !== undefined) ops.push(set([...path, 'fine'], Math.max(-100, Math.min(100, Number(a.fine)))));
   if (a.pitchMode !== undefined) ops.push(set([...path, 'pitchMode'], a.pitchMode));
+  if (a.arp !== undefined) ops.push(set([...path, 'arp'], arpSettings({ ...arpSettings(ch.arp), ...(a.arp as Partial<ArpSettings>) })));
   if (a.ignoreTranspose !== undefined) ops.push(set([...path, 'ignoreTranspose'], a.ignoreTranspose === null ? undefined : a.ignoreTranspose));
   if (a.name !== undefined) ops.push(set([...path, 'name'], a.name));
   if (a.color !== undefined) ops.push(set([...path, 'color'], a.color));

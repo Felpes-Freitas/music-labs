@@ -207,6 +207,20 @@ scripts/     ferramentas de diagnóstico e testes de UI (os _*.mts são temporá
 - Ideia para depois: versão em alta qualidade dos áudios transpostos pré-renderizada em
   segundo plano (como o reamp), com o shifter em tempo real só enquanto ela não fica pronta.
 
+### Arpejador (`src/core/arp.ts`, `ArpCard.tsx`, 30/11/2026)
+
+- Por canal (`Channel.arp`: on, mode up/down/pingpong/pingpong2/random, octaves 1–4, rate =
+  notas por tempo 1/2/3/4/6/8 → 1/4…1/32, gate). Fica **na engine**, entre as notas e o
+  instrumento: vale ao vivo (`liveOn` → `Arpeggiator.press`, `liveOff` → `release`), na
+  reprodução (os eventos de `collect()` entram no arpejo com o gate deles), no render e na
+  análise. Tocando, os passos seguem a grade da música (`segs[0].t0`); parado, o relógio é livre
+  e a primeira nota sai na hora. `down` começa na oitava de cima; `pingpong` não repete as
+  pontas, `pingpong2` repete; `random` com PRNG próprio (render reproduzível). Parar/pânico
+  limpa o arpejo. As teclas tocadas acendem no teclado da tela; o som é o do arpejo.
+- UI: primeiro card da engrenagem de qualquer instrumento (`GearTab` → `ArpCard`), selo "ARP"
+  no botão da engrenagem quando ligado. MCP: `update_channel arp {...}` (desligar mantém os
+  ajustes); `get_channel` mostra. Testes: `test/arp.test.ts`.
+
 ### Ferramentas como canais (`src/core/toolchan.ts`, `src/web/tools.ts`, 30/11/2026)
 
 - Amp, Melodify e Stitcher **não são janelas soltas**: são canais do rack (tipo `audio` com
