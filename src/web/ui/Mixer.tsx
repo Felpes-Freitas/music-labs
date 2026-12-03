@@ -1,15 +1,26 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useApp, state, edit, previewEdit, onLive, act, emit } from '../state';
 import { EFFECTS } from '../../core/registry';
-import type { EffectType, Insert } from '../../core/model';
+import type { AutoTarget, EffectType, Insert } from '../../core/model';
 import { set } from '../../core/ops';
 import * as A from '../../core/actions';
-import { Knob, Win, dbFmt, panFmt } from './widgets';
+import { Knob, MenuTree, Win, dbFmt, panFmt } from './widgets';
+import { DepthPanel, FollowerInfo, paramMenuItems, useLiveCtl } from './CtlMenu';
 import { ParamGrid } from './ParamGrid';
 import { askText } from './Dialog';
 import { ui, accent } from '../theme';
 
-function Fader(p: { value: number; onInput: (v: number) => void; onCommit: (v: number) => void }) {
+function Fader(p: { value: number; onInput: (v: number) => void; onCommit: (v: number) => void; target?: AutoTarget }) {
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [depth, setDepth] = useState<{ x: number; y: number } | null>(null);
+  const ghost = useRef<HTMLDivElement>(null);
+  // ligado a um Controlador: uma marca mostra o volume de agora (em tempo real)
+  const linked = useLiveCtl(p.target, p.value, (n) => {
+    const el = ghost.current;
+    if (!el || !p.target) return;
+    el.style.display = n === null ? 'none' : '';
+    if (n !== null) el.style.bottom = `calc(${Math.min(1, toPos(p.target.min + n * (p.target.max - p.target.min))) * 100}% - 2px)`;
+  });
   // curva: posição 0..1 -> ganho com 0 dB em ~0.8 e +4.4 dB no topo
   const toPos = (g: number) => Math.pow(g / 1.66, 1 / 3);
   const toGain = (x: number) => 1.66 * x * x * x;
@@ -20,6 +31,7 @@ function Fader(p: { value: number; onInput: (v: number) => void; onCommit: (v: n
       p.onCommit(0.8);
       return;
     }
+    if (e.button !== 0) return;
     const track = (e.currentTarget as HTMLElement).getBoundingClientRect();
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     let last = p.value;
@@ -40,7 +52,20 @@ function Fader(p: { value: number; onInput: (v: number) => void; onCommit: (v: n
     el.addEventListener('pointerup', up);
   };
   return (
-    <div class="fader" onPointerDown={onDown as any} onDblClick={() => p.onCommit(0.8)} title={dbFmt(p.value)}>
+    <div
+      class={`fader ${linked ? 'has-ctl' : ''}`}
+      onPointerDown={onDown as any}
+      onDblClick={() => p.onCommit(0.8)}
+      title={dbFmt(p.value)}
+      data-hint={p.target ? 'Volume · botão direito: automação e controlador' : undefined}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        if (p.target) setMenu({ x: e.clientX, y: e.clientY });
+      }}
+    >
+      {menu && p.target && <MenuTree x={menu.x} y={menu.y} onClose={() => setMenu(null)} items={paramMenuItems(p.target, () => setDepth(menu))} />}
+      {depth && p.target && <DepthPanel x={depth.x} y={depth.y} target={p.target} onClose={() => setDepth(null)} />}
+      <div class="fader-ctl" ref={ghost} style={{ display: 'none' }} />
       <div class="fader-line" />
       {[1.25, 0.8, 0.4, 0.2, 0.1, 0.05].map((g) => (
         <div class="fader-tick" style={{ bottom: `calc(${toPos(g) * 100}% )` }} />
@@ -145,7 +170,7 @@ export function Mixer() {
                 <Knob size={24} value={m.pan} min={-1} max={1} def={0} bipolar format={panFmt} auto={{ path: ['mixer', i, 'pan'], label: `${m.name} · pan` }} onInput={(v) => previewEdit([set(['mixer', i, 'pan'], v)])} onCommit={(v) => setIns(i, 'pan', v)} />
                 <div class="strip-mid">
                   <canvas ref={(el) => void (meters.current[i] = el)} width={12} height={150} class="meter" />
-                  <Fader value={m.volume} onInput={(v) => previewEdit([set(['mixer', i, 'volume'], v)])} onCommit={(v) => setIns(i, 'volume', v)} />
+                  <Fader value={m.volume} target={{ path: ['mixer', i, 'volume'], min: 0, max: 1.25, label: `${m.name} · volume` }} onInput={(v) => previewEdit([set(['mixer', i, 'volume'], v)])} onCommit={(v) => setIns(i, 'volume', v)} />
                 </div>
                 <div class="strip-db">{dbFmt(m.volume).replace(' dB', '')}</div>
                 <span class="gr" ref={(el) => void (grs.current[i] = el)} title="Redução de ganho (compressor/limiter)" />
@@ -255,6 +280,7 @@ export function Mixer() {
                 onCommit={(k, v) => edit([set(['mixer', s.insert, 'effects', curFx.id, 'params', k], v)])}
                 mixerSize={p.mixer.length}
               />
+              {curFx.type === 'follower' && <FollowerInfo id={curFx.id} />}
             </div>
           )}
         </div>

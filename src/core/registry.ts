@@ -323,6 +323,18 @@ export const EFFECTS: Record<EffectType, { label: string; description: string; p
     description: 'Limiter com lookahead para o master.',
     params: [num('gain', 'Ganho', 0, 24, 0, 'dB'), num('ceiling', 'Teto', -12, 0, -0.3, 'dBFS'), num('release', 'Release', 10, 1000, 80, 'ms', 'log')],
   },
+  follower: {
+    label: 'Controlador',
+    description: 'Segue o volume do som (deste insert ou da entrada ao vivo, como o microfone) e move os knobs ligados a ele em tempo real: botão direito em qualquer knob → Ligar ao controlador. Ex.: a voz abaixando os graves da batida.',
+    params: [
+      en('input', 'Ouvir', ['Este insert', 'Entrada ao vivo'], 'Este insert'),
+      num('gain', 'Sensibilidade', -12, 36, 0, 'dB'),
+      num('floor', 'Piso', -72, -12, -48, 'dB'),
+      num('attack', 'Ataque', 0.1, 200, 5, 'ms', 'log'),
+      num('release', 'Soltura', 10, 2000, 200, 'ms', 'log'),
+      bool('mute', 'Silenciar este insert', false),
+    ],
+  },
   // ---- guitarra
   gate: {
     label: 'Noise gate',

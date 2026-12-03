@@ -1,5 +1,6 @@
 // Ponte entre a interface e o AudioWorklet: contexto de áudio, samples e transporte.
 import { getPref } from './prefs';
+import { wantsLiveInput } from '../core/controllers';
 import { channelSamples } from '../core/pads';
 import { ampLive, rawOf } from '../core/reamp';
 import workletUrl from './worklet.ts?worker&url';
@@ -41,7 +42,8 @@ export class Audio {
     // outro contexto, com latência mínima, então o retorno da guitarra não muda.
     const ctx = new AudioContext({ latencyHint: audioBuffer() / 48000 });
     await ctx.audioWorklet.addModule(workletUrl);
-    const node = new AudioWorkletNode(ctx, 'musiclabs', { numberOfInputs: 0, outputChannelCount: [2] });
+    // a entrada só recebe algo quando um Controlador ouve a entrada ao vivo (syncLiveInput)
+    const node = new AudioWorkletNode(ctx, 'musiclabs', { numberOfInputs: 1, channelCount: 2, channelCountMode: 'explicit', outputChannelCount: [2] });
     this.analyser = ctx.createAnalyser();
     this.analyser.fftSize = 2048;
     node.connect(this.analyser);
@@ -81,6 +83,45 @@ export class Audio {
     if (!this.node) return; // ao ligar o áudio, start() envia o projeto atual
     this.post({ type: 'project', project: p });
     this.syncSamples(p);
+    this.syncLiveInput(p);
+  }
+
+  /**
+   * Entrada ao vivo para os Controladores: abre o microfone (a entrada escolhida em
+   * Configurações) enquanto algum Controlador ligado ouve "Entrada ao vivo" e manda para a
+   * engine. Só serve para medir o volume — não toca nada. Com cancelamento de eco: a música
+   * que sai das caixas e volta pelo microfone não aciona o Controlador.
+   */
+  private liveIn: { stream: MediaStream; src: MediaStreamAudioSourceNode; deviceId: string } | null = null;
+  private liveBusy = false;
+  private syncLiveInput(p: Project) {
+    const want = wantsLiveInput(p);
+    const dev = getPref<string>('rec.device', '');
+    if (want === !!this.liveIn && (!want || this.liveIn!.deviceId === dev)) return;
+    if (this.liveBusy) return;
+    this.liveBusy = true;
+    (async () => {
+      try {
+        if (this.liveIn) {
+          this.liveIn.src.disconnect();
+          for (const t of this.liveIn.stream.getTracks()) t.stop();
+          this.liveIn = null;
+        }
+        if (want && this.ctx && this.node) {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false, ...(dev ? { deviceId: { exact: dev } } : {}) } });
+          const src = this.ctx.createMediaStreamSource(stream);
+          src.connect(this.node);
+          this.liveIn = { stream, src, deviceId: dev };
+        }
+      } catch (err) {
+        console.error('entrada ao vivo dos Controladores:', err);
+      } finally {
+        this.liveBusy = false;
+        // o projeto pode ter mudado enquanto o microfone abria
+        const now = this.getProject();
+        if (now && wantsLiveInput(now) !== !!this.liveIn) setTimeout(() => this.syncLiveInput(this.getProject()!), 500);
+      }
+    })();
   }
 
   /** Envia só as alterações: a thread de áudio aplica as mesmas ops na cópia dela. */
@@ -114,7 +155,10 @@ export class Audio {
     if (!ops.length) return;
     this.post({ type: 'ops', ops });
     const p = this.getProject();
-    if (p) this.syncSamples(p);
+    if (p) {
+      this.syncSamples(p);
+      this.syncLiveInput(p);
+    }
   }
 
   /** Áudios que o projeto usa agora (canais, clipes e, no reamp em tempo real, os brutos). */

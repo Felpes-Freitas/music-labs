@@ -92,6 +92,7 @@ const server = new McpServer(
       'Variações: duplicate_channel (canal igual com efeitos e notas) + copy_notes (notas entre patterns/canais) + update_effect. Automação: add_automation com fn (funções da Central: riser, fades, seno, wobble, gate, bombeamento...) inclusive do BPM (param "bpm") e do tom geral (param "transpose"); edit_automation ajusta depois.',
       'Interface: ui (selecionar área, loop, metrônomo, contagem, abrir janelas/automação, agulha), transport (play/stop).',
       'Amp, Melodify e Stitcher são canais do rack (tool_channel): livres gravam; ligados guardam o áudio gravado; "clear" apaga a gravação e deixa livre. Tom geral da música: set_project transpose (semitons).',
+      'Sidechain/ducking: compressor com params.sidechain (insert que dispara) ou Controlador (efeito follower + controller link) para qualquer knob, inclusive pela voz ao vivo (source "live").',
       'Use batch para muitas edições de uma vez (é atômico e vira um único passo de undo); todas as ações de escrita existem no batch.',
       'Nunca é preciso escrever código para mexer no projeto: se faltar algo no MCP, diga ao usuário.',
       'Toda edição aparece na hora na interface do usuário. Antes de grandes mudanças num projeto existente, descreva o plano ao usuário.',
@@ -591,6 +592,22 @@ tool(
 );
 
 tool(
+  'controller',
+  'Controladores (efeito "follower"): seguem o volume de um som — o insert/canal onde estão ou a entrada ao vivo (microfone, params.input "Entrada ao vivo") — e movem em tempo real os knobs ligados (ducking: a voz abaixa os graves da batida; sidechain em qualquer parâmetro). action list = controladores e ligações; link = liga o alvo (channel/insert + effect + param, como no add_automation; inclusive "volume"/"pan") a um controlador: source = id do efeito, insert ou canal onde ele está, ou "live" (cria um ouvindo o microfone num insert livre); depth -1..1 na faixa do parâmetro (negativo abaixa; padrão -0.5); unlink = por link, pelo alvo ou por source; depth = muda a profundidade de um link. Ajustes do controlador (sensibilidade, piso, ataque, soltura) via update_effect.',
+  {
+    action: z.enum(['list', 'link', 'unlink', 'depth']),
+    source: z.union([z.string(), z.number()]).optional(),
+    link: z.string().optional(),
+    depth: z.number().min(-1).max(1).optional(),
+    channel: ref.optional(),
+    insert: z.union([z.number(), z.string()]).optional(),
+    effect: z.union([z.string(), z.number()]).optional(),
+    param: z.string().optional(),
+  },
+  (a) => act('controller', a, `Controlador: ${a.action}`),
+);
+
+tool(
   'edit_automation',
   'Ajusta um clipe de automação existente (id em get_clips): fn muda a função (mescla com a atual; preset troca a forma), points troca por pontos (vira personalizada), custom:false volta à função. Para mover/redimensionar/duplicar use edit_clips.',
   { clip: z.string(), fn: fnSchema.optional(), points: z.array(z.object({ beat: z.number(), value: z.number() })).optional(), custom: z.boolean().optional() },
@@ -654,7 +671,7 @@ tool(
   (a) => act('copyEffects', a, 'Efeitos copiados'),
 );
 
-const effectType = z.enum(['phaser', 'eq', 'filter', 'compressor', 'delay', 'reverb', 'chorus', 'distortion', 'bitcrusher', 'stereo', 'limiter']);
+const effectType = z.enum(['phaser', 'eq', 'filter', 'compressor', 'delay', 'reverb', 'chorus', 'distortion', 'bitcrusher', 'stereo', 'limiter', 'follower']);
 
 const target = {
   insert: z.union([z.number(), z.string()]).optional().describe('insert do mixer (0 = master)'),

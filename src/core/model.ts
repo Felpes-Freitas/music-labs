@@ -105,6 +105,20 @@ export interface AutoTarget {
   label: string;
 }
 
+/**
+ * Ligação de um knob a um Controlador (efeito `follower`): o volume que passa pelo
+ * Controlador move o parâmetro em tempo real. O valor do knob é o ponto de repouso e
+ * `depth` (-1..1, na faixa normalizada do parâmetro) diz quanto ele anda com o volume no
+ * máximo; negativo abaixa (ducking).
+ */
+export interface CtlLink {
+  id: string;
+  /** Id do efeito Controlador (num insert do mixer ou num canal). */
+  source: string;
+  target: AutoTarget;
+  depth: number;
+}
+
 /** Ponto de automação: t em ticks desde o início do clipe, v normalizado 0..1. */
 export interface AutoPoint {
   t: number;
@@ -156,7 +170,8 @@ export type EffectType =
   | 'cab'
   | 'wah'
   | 'tremolo'
-  | 'capo';
+  | 'capo'
+  | 'follower';
 
 export interface Effect {
   id: string;
@@ -208,6 +223,8 @@ export interface Project {
   audios?: AudioItem[];
   /** Sessão do Stitcher de versões antigas (hoje fica no canal do Stitcher: Channel.stitch). */
   stitch?: StitchSession | null;
+  /** Knobs ligados a Controladores (efeito `follower`). */
+  links?: CtlLink[];
   meta: { createdAt: string; source?: string; notes?: string };
 }
 

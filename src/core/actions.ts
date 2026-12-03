@@ -3,7 +3,7 @@
 // O MCP expõe estas ações quase 1:1, e a interface reaproveita várias.
 
 import { arpSettings, type ArpSettings } from './arp.js';
-import type { AutoTarget, Channel, Clip, Effect, EffectType, InstrumentType, Note, Params, Pattern, Project, Track } from './model.js';
+import type { AutoTarget, Channel, CtlLink, Clip, Effect, EffectType, InstrumentType, Note, Params, Pattern, Project, Track } from './model.js';
 import { MIXER_SIZE, PPQ, STEP, color, findChannel, findPattern, makeInsert, noteName as noteNameOf, parseNote, patternLength, ticksPerBar, uid } from './model.js';
 import { EFFECTS, INSTRUMENTS, defaults, presetParams, sanitizeParams } from './registry.js';
 import { chordNotes, romanChord, voiceLead } from './theory.js';
@@ -144,6 +144,9 @@ export function updateChannel(
 export function removeChannel(p: Project, a: { channel: string }): ActionResult {
   const ch = channelRef(p, a.channel);
   const ops: Op[] = [rem(['channels', ch.id])];
+  // ligações a Controladores: knobs deste canal e Controladores que estavam nele
+  const mine = new Set((ch.effects ?? []).map((e) => e.id));
+  ops.push(...dropLinks(p, (l) => mine.has(l.source) || (l.target.path[0] === 'channels' && l.target.path[1] === ch.id)));
   for (const pat of p.patterns) {
     if (pat.notes[ch.id]) ops.push(rem(['patterns', pat.id, 'notes', ch.id]));
     if (pat.channels?.includes(ch.id)) ops.push(set(['patterns', pat.id, 'channels'], pat.channels.filter((x) => x !== ch.id)));
@@ -704,13 +707,19 @@ export function updateChannelEffect(p: Project, a: { channel: string; effect: st
 export function removeChannelEffect(p: Project, a: { channel: string; effect: string | number }): ActionResult {
   const ch = channelRef(p, a.channel);
   const fx = channelEffectRef(p, a.channel, a.effect);
-  return { ops: [rem(['channels', ch.id, 'effects', fx.id])] };
+  return { ops: [rem(['channels', ch.id, 'effects', fx.id]), ...dropLinks(p, (l) => l.source === fx.id)] };
+}
+
+/** Ops que apagam ligações a Controladores (fonte ou alvo saindo do projeto). */
+function dropLinks(p: Project, gone: (l: CtlLink) => boolean): Op[] {
+  return (p.links ?? []).filter(gone).map((l) => rem(['links', l.id]));
 }
 
 export function removeEffect(p: Project, a: { insert: number | string; effect: string | number }): ActionResult {
   const i = insertRef(p, a.insert);
   const fx = effectRef(p, i, a.effect);
-  return { ops: [rem(['mixer', i, 'effects', fx.id])] };
+  const pre = ['mixer', i, 'effects', fx.id].join('/') + '/';
+  return { ops: [rem(['mixer', i, 'effects', fx.id]), ...dropLinks(p, (l) => l.source === fx.id || (l.target.path.join('/') + '/').startsWith(pre))] };
 }
 
 export function setProjectProps(p: Project, a: { bpm?: number; swing?: number; name?: string; timeSig?: [number, number]; loopBars?: [number, number] | null; transpose?: number }): ActionResult {

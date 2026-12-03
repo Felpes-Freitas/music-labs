@@ -75,12 +75,13 @@ class MusicLabsProcessor extends AudioWorkletProcessor {
       }
     };
   }
-  process(_inputs: Float32Array[][], outputs: Float32Array[][]) {
+  process(inputs: Float32Array[][], outputs: Float32Array[][]) {
     const out = outputs[0];
     const L = out[0];
     const R = out[1] ?? out[0];
     try {
-      this.engine.process(L, R, L.length);
+      // entrada 0 = microfone ligado pelos Controladores (vazia quando não há nada ligado)
+      this.engine.process(L, R, L.length, false, inputs[0]);
     } catch (err) {
       this.port.postMessage({ type: 'error', error: String(err) });
       this.engine.panic();

@@ -11,6 +11,8 @@ export interface FxContext {
   insertBus: (index: number) => [Float32Array, Float32Array] | undefined;
   /** Posição da transporte em semínimas (para LFOs sincronizados). */
   beat: number;
+  /** Entrada de áudio ao vivo (microfone), quando aberta; usada pelo Controlador. */
+  liveIn?: [Float32Array, Float32Array];
 }
 
 const num = (p: Params, k: string, d = 0) => (typeof p[k] === 'number' ? (p[k] as number) : d);
@@ -130,6 +132,38 @@ class Compressor extends Fx {
       R[i] *= g;
     }
     this.gr = maxGr;
+  }
+}
+
+/**
+ * Controlador: segue o volume (pico suavizado) do insert ou da entrada ao vivo e expõe
+ * `level` 0..1 (escala em dB entre o piso e 0 dBFS, mais a sensibilidade). Quem usa o
+ * valor é a engine, nos knobs ligados (`Project.links`). O áudio passa sem mudança.
+ */
+export class Follower extends Fx {
+  private env = 0;
+  level = 0;
+  process(L: Float32Array, R: Float32Array, n: number, ctx: FxContext) {
+    const live = str(this.p, 'input', 'Este insert') === 'Entrada ao vivo';
+    const src = live ? ctx.liveIn : ([L, R] as [Float32Array, Float32Array]);
+    const att = Math.exp(-1 / (num(this.p, 'attack', 5) * 0.001 * this.sr));
+    const rel = Math.exp(-1 / (num(this.p, 'release', 200) * 0.001 * this.sr));
+    let env = this.env;
+    if (src) {
+      const [a, b] = src;
+      for (let i = 0; i < n; i++) {
+        const x = Math.max(Math.abs(a[i]), Math.abs(b[i]));
+        env = x + (env - x) * (x > env ? att : rel);
+      }
+    } else env *= Math.pow(rel, n);
+    this.env = env < 1e-9 ? 0 : env;
+    const floor = Math.min(-1, num(this.p, 'floor', -48));
+    const db = 20 * Math.log10(this.env + 1e-12) + num(this.p, 'gain', 0);
+    this.level = clamp((db - floor) / -floor, 0, 1);
+    if (this.p.mute === true) {
+      L.fill(0, 0, n);
+      R.fill(0, 0, n);
+    }
   }
 }
 
@@ -790,6 +824,7 @@ function makeEffect(sr: number, type: EffectType, params: Params): Fx {
     case 'wah': return new Wah(sr, type, params);
     case 'tremolo': return new Tremolo(sr, type, params);
     case 'capo': return new Capo(sr, type, params);
+    case 'follower': return new Follower(sr, type, params);
   }
 }
 

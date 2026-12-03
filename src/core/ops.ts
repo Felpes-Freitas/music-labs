@@ -41,6 +41,16 @@ function walk(root: any, path: PathSeg[]): any {
   return cur;
 }
 
+/** Valor num caminho do projeto (mesma regra de ids das ops), ou undefined se não existe. */
+export function getAt(root: unknown, path: PathSeg[]): unknown {
+  let cur: any = root;
+  for (const seg of path) {
+    cur = step(cur, seg);
+    if (cur === undefined || cur === null) return undefined;
+  }
+  return cur;
+}
+
 const cloneValue = <T>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 
 /**

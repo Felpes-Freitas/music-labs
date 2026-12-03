@@ -1,4 +1,3 @@
-import { createAutomation } from '../autos';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { state, focusWindow, closeWindow, emit, act, type WindowId } from '../state';
@@ -6,6 +5,7 @@ import * as A from '../../core/actions';
 import { onTheme, prefs as looks } from '../theme';
 import { recAuto, recTouched, hasAutomation } from '../midirec';
 import { Icon } from './icons';
+import { DepthPanel, paramMenuItems, useLiveCtl } from './CtlMenu';
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
@@ -39,6 +39,8 @@ export function Knob(p: KnobProps) {
   };
   const [drag, setDrag] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [depth, setDepth] = useState<{ x: number; y: number } | null>(null);
+  const ghost = useRef<SVGPathElement>(null);
   const shown = drag ?? p.value;
   const norm = clamp(toNorm(shown), 0, 1);
   const a0 = -135, a1 = 135;
@@ -51,6 +53,15 @@ export function Knob(p: KnobProps) {
     return `M${p0[0]},${p0[1]} A${r},${r} 0 ${large} ${to > from ? 1 : 0} ${p1[0]},${p1[1]}`;
   };
   const start = p.bipolar ? 0 : a0;
+  const target = p.auto ? { path: p.auto.path, min: p.min, max: p.max, log: p.log, label: p.auto.label } : undefined;
+  // ligado a um Controlador: um arco fino mostra onde o parâmetro está agora (em tempo real)
+  const linked = useLiveCtl(target, shown, (n) => {
+    const el = ghost.current;
+    if (!el) return;
+    if (n === null) return el.setAttribute('d', '');
+    const ga = a0 + n * (a1 - a0);
+    el.setAttribute('d', Math.abs(ga - ang) > 0.5 ? arc(Math.min(ga, ang), Math.max(ga, ang)) : '');
+  });
   // gravação de automação: todo movimento do knob (arrastar, roda, duplo clique, botão do meio)
   const autoKey = p.auto ? p.auto.path.join('/') : '';
   const rec = (v: number) => p.auto && recAuto({ path: p.auto.path, min: p.min, max: p.max, log: p.log, label: p.auto.label }, v, p.value);
@@ -91,21 +102,15 @@ export function Knob(p: KnobProps) {
   const tip = `${p.label ? p.label + ': ' : ''}${p.format ? p.format(shown) : fmt(shown)} · arraste · duplo clique ou botão do meio: padrão`;
   return (
     <div
-      class={`knob ${recording ? 'auto-rec' : ''} ${automated ? 'has-auto' : ''}`}
-      data-hint={p.title ? `${p.title}${p.auto ? ' · botão direito: automação' : ''}` : `${tip}${p.auto ? ' · botão direito: automação' : ''}`}
+      class={`knob ${recording ? 'auto-rec' : ''} ${automated ? 'has-auto' : ''} ${linked ? 'has-ctl' : ''}`}
+      data-hint={p.title ? `${p.title}${p.auto ? ' · botão direito: automação e controlador' : ''}` : `${tip}${p.auto ? ' · botão direito: automação e controlador' : ''}`}
       onContextMenu={(e) => {
         e.preventDefault();
         if (p.auto) setMenu({ x: e.clientX, y: e.clientY });
       }}
     >
-      {menu && p.auto && (
-        <ContextMenu
-          x={menu.x}
-          y={menu.y}
-          onClose={() => setMenu(null)}
-          items={[['Criar automação…', () => createAutomation({ path: p.auto!.path, min: p.min, max: p.max, log: p.log, label: p.auto!.label })]]}
-        />
-      )}
+      {menu && target && <MenuTree x={menu.x} y={menu.y} onClose={() => setMenu(null)} items={paramMenuItems(target, () => setDepth(menu))} />}
+      {depth && target && <DepthPanel x={depth.x} y={depth.y} target={target} onClose={() => setDepth(null)} />}
       <svg
         width={size}
         height={size}
@@ -119,6 +124,7 @@ export function Knob(p: KnobProps) {
         <circle cx={cx} cy={cy} r={r} class="knob-bg" />
         <path d={arc(a0, a1)} class="knob-track" />
         {Math.abs(ang - start) > 0.5 && <path d={arc(Math.min(start, ang), Math.max(start, ang))} class="knob-val" style={p.color ? { stroke: p.color } : undefined} />}
+        <path ref={ghost} class="knob-ctl" />
         <line x1={cx} y1={cy} x2={polar(cx, cy, r - 3, ang)[0]} y2={polar(cx, cy, r - 3, ang)[1]} class="knob-ptr" />
       </svg>
       {p.label && <div class="knob-label">{drag !== null ? (p.format ? p.format(shown) : fmt(shown)) : recording ? '● AUTO' : p.label}</div>}

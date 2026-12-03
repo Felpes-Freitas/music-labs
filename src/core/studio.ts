@@ -566,7 +566,15 @@ export function mixerDetail(p: Project, all = false) {
       solo: m.solo || undefined,
       output: i > 0 ? m.output : undefined,
       channels: p.channels.filter((c) => c.insert === i).map((c) => c.name),
-      effects: m.effects.map((e) => ({ id: e.id, type: e.type, enabled: e.enabled, mix: Math.round(e.mix * 1000) / 1000, params: e.params })),
+      effects: m.effects.map((e) => ({
+        id: e.id,
+        type: e.type,
+        enabled: e.enabled,
+        mix: Math.round(e.mix * 1000) / 1000,
+        params: e.params,
+        // Controlador: os knobs que ele move
+        ...(e.type === 'follower' ? { links: (p.links ?? []).filter((l) => l.source === e.id).map((l) => ({ link: l.id, target: l.target.label, depth: l.depth })) } : {}),
+      })),
     }))
     .filter((m) => all || m.i === 0 || m.channels.length || m.effects.length || !/^Insert \d+$/.test(m.name));
 }

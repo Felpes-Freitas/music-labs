@@ -207,6 +207,20 @@ input[type='checkbox'] { height: auto; accent-color: var(--acc); }
 .knob-track { fill: none; stroke: var(--knob-track); stroke-width: 3; }
 .knob-val { fill: none; stroke: var(--acc); stroke-width: 3; }
 .knob-ptr { stroke: var(--knob-ptr); stroke-width: 2; stroke-linecap: round; }
+/* ligado a um Controlador: arco fino com o valor de agora (em tempo real) */
+.knob-ctl { fill: none; stroke: #f5b642; stroke-width: 3; opacity: 0.9; }
+.has-ctl .knob-bg { stroke: #f5b642; }
+.ctl-panel { position: fixed; z-index: 99999; background: var(--pop); border: 1px solid var(--line2); border-radius: var(--win-rad); box-shadow: 0 8px 24px var(--shadow); padding: 8px 10px; min-width: 230px; display: flex; flex-direction: column; gap: 6px; }
+.ctl-title { font-size: 11px; color: var(--dim); }
+.ctl-row { display: flex; align-items: center; gap: 10px; }
+.ctl-row .knob { width: 70px; }
+.ctl-src { flex: 1; display: flex; flex-direction: column; font-size: 12px; }
+.ctl-src small { color: var(--dim); font-size: 10px; }
+.ctl-meter { height: 8px; background: var(--knob-track); border-radius: 4px; overflow: hidden; margin: 4px 0 2px; }
+.ctl-meter > div { height: 100%; width: 0; background: #f5b642; }
+.ctl-links { display: flex; flex-direction: column; gap: 2px; font-size: 11px; margin-top: 4px; }
+.ctl-links .ctl-link { display: flex; align-items: center; gap: 8px; }
+.ctl-links .ctl-link span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .knob-label { font-size: 9px; color: var(--dim); margin-top: 1px; white-space: nowrap; max-width: 64px; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------------------------------------------------------------- rack */
@@ -269,6 +283,7 @@ input[type='checkbox'] { height: auto; accent-color: var(--acc); }
 .fader-line { position: absolute; left: 10px; top: 6px; bottom: 6px; width: 4px; background: var(--deep); border-radius: 2px; box-shadow: inset 0 1px 2px #000; }
 .fader-tick { position: absolute; left: 0; width: 6px; height: 1px; background: var(--grip); }
 .fader-zero { position: absolute; left: 0; right: 0; height: 1px; background: #8a979d; }
+.fader-ctl { position: absolute; left: 6px; right: 6px; height: 4px; border-radius: 2px; background: #f5b642; z-index: 2; pointer-events: none; box-shadow: 0 0 4px #f5b642; }
 .fader-cap { position: absolute; left: 1px; width: 22px; height: 13px; border-radius: 2px; background: linear-gradient(#e2e6e8, #9aa3a8 45%, #6f797e 55%, #b7bfc3); border: 1px solid var(--line2); box-shadow: 0 2px 3px rgba(0,0,0,.5); }
 .strip-db { font-size: 10px; color: var(--dim); font-family: monospace; }
 .gr { font-size: 9px; color: #ff9c4a; height: 10px; font-family: monospace; }

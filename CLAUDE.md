@@ -221,6 +221,31 @@ scripts/     ferramentas de diagnóstico e testes de UI (os _*.mts são temporá
   no botão da engrenagem quando ligado. MCP: `update_channel arp {...}` (desligar mantém os
   ajustes); `get_channel` mostra. Testes: `test/arp.test.ts`.
 
+### Controladores (`src/core/controllers.ts`, efeito `follower`, 02/12/2026)
+
+- Como o Peak Controller do FL, com nome próprio: efeito **Controlador** (`follower`, em insert
+  ou canal) segue o volume do som que passa por ele **ou da entrada ao vivo** (param `input`
+  "Entrada ao vivo") e expõe `level` 0..1 (dB entre `floor` e 0 dBFS + `gain`; ataque/soltura;
+  `mute` silencia o insert). O áudio passa sem mudança.
+- `Project.links: CtlLink[]` (`source` = id do efeito, `target` = AutoTarget, `depth` -1..1 na
+  faixa normalizada; negativo abaixa). Engine `applyLinks`: valor de repouso (automação ou o
+  do projeto, `getAt` em ops.ts) + depth × nível do **bloco anterior** (fontes não precisam de
+  ordem); vários controladores somam; nunca corta o próprio repouso fora da faixa (fader > 0 dB).
+  Vale parado, em pattern e em song (tempo real). Status traz `ctl` (id → nível). Volume de
+  canal e de insert agora têm **rampa** dentro do bloco (`lastVol`/`lastG`) para não estalar.
+- Entrada ao vivo: o nó `musiclabs` tem 1 entrada; `audio.syncLiveInput` abre o microfone
+  (`rec.device`, **com cancelamento de eco e supressão de ruído** — só mede volume, a música das
+  caixas não aciona) enquanto houver Controlador ligado com "Entrada ao vivo"
+  (`wantsLiveInput`). No render offline não há entrada (fica no repouso).
+- UI: botão direito em qualquer knob com `auto` e no **fader do mixer** → MenuTree
+  (`paramMenuItems` em CtlMenu.tsx): Criar automação…, Ligar ao controlador ▸ (existentes +
+  "Novo: entrada ao vivo" = `newLiveController`: insert livre "Entrada ao vivo" + efeito + ligação,
+  um passo de desfazer), Profundidade… (`DepthPanel`), Desligar. Ligado: anel âmbar e arco/marca
+  com o valor de agora (`useLiveCtl`, rAF, sem re-render). No Controlador (mixer): medidor e
+  lista de ligações (`FollowerInfo`). Remover o efeito/canal apaga as ligações dele.
+- MCP: `controller` (list/link/unlink/depth; alvo como no add_automation; source "live" cria
+  um no microfone); `get_mixer` mostra `links` em cada Controlador. Testes: `test/controllers.test.ts`.
+
 ### Ferramentas como canais (`src/core/toolchan.ts`, `src/web/tools.ts`, 30/11/2026)
 
 - Amp, Melodify e Stitcher **não são janelas soltas**: são canais do rack (tipo `audio` com

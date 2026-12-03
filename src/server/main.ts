@@ -10,6 +10,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import * as A from '../core/actions.js';
 import * as S from '../core/studio.js';
 import * as T from '../core/toolchan.js';
+import * as K from '../core/controllers.js';
 import { rgbConfigure, rgbScene, rgbShutdown, rgbStatus } from './rgb.js';
 import { installDeviceAccess, installOpenRgb } from './openrgb.js';
 import { applyOps, type Op } from '../core/ops.js';
@@ -112,6 +113,10 @@ export const ACTIONS: Record<string, ActionFn> = {
   clearToolChannel: T.clearToolChannel,
   linkToolAudio: T.linkToolAudio,
   moveChannelToPattern: S.moveChannelToPattern,
+  linkController: K.linkController,
+  unlinkController: K.unlinkController,
+  setLinkDepth: K.setLinkDepth,
+  controller: K.controller,
 };
 
 /** "localSample": nome de um som do kit local (ex. "Kick") vira um sampler com o caminho. */

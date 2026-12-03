@@ -5,7 +5,8 @@
 import type { Channel, Clip, Insert, Project } from './model.js';
 import { PPQ, STEP, autoValue, isPatternClip, patternLength, songLength } from './model.js';
 import { Instrument, SampleBank, SampleData, SampleSet, createInstrument } from './instruments.js';
-import { Fx, FxContext, createEffect } from './effects.js';
+import { Follower, Fx, FxContext, createEffect } from './effects.js';
+import { getAt } from './ops.js';
 import { PitchShifter, panGains } from './dsp.js';
 import { ANALYZER_SIZE, analyzeSpectrum } from './analyzer.js';
 import { ampLive, rawOf } from './reamp.js';
@@ -29,6 +30,8 @@ interface ChannelState {
   ampLive?: boolean;
   /** Arpejador do canal (core/arp.ts), criado quando ligado. */
   arp?: Arpeggiator;
+  /** Volume do bloco anterior (rampa: volume movido por Controlador ou automação não estala). */
+  lastVol?: number;
 }
 
 interface InsertState {
@@ -38,6 +41,8 @@ interface InsertState {
   peakL: number;
   peakR: number;
   sumSq: number;
+  /** Ganhos L/R do bloco anterior (rampa). */
+  lastG?: [number, number];
   peakAll: number;
 }
 
@@ -76,6 +81,8 @@ export interface EngineStatus {
   playId?: number;
   /** Ticks que faltam da contagem (exato; countIn é em tempos, arredondado para cima). */
   countInTicks?: number;
+  /** Nível (0..1) de cada Controlador, pelo id do efeito. */
+  ctl?: Record<string, number>;
 }
 
 export interface InsertStats {
@@ -485,11 +492,13 @@ export class Engine {
   }
 
   /** Processa um bloco de até BLOCK amostras e escreve em outL/outR. */
-  process(outL: Float32Array, outR: Float32Array, n: number, collectStats = false) {
+  process(outL: Float32Array, outR: Float32Array, n: number, collectStats = false, input?: Float32Array[]) {
     const p = this.project;
     outL.fill(0, 0, n);
     outR.fill(0, 0, n);
     if (!p) return;
+    // entrada ao vivo (microfone) para os Controladores; sem nada ligado o navegador manda []
+    this.liveIn = input && input.length ? [input[0], input[1] ?? input[0]] : undefined;
     // andamento do bloco: automação de BPM (song) ou o do projeto
     const bpm = this.bpmAt(p);
     this.curBpm = bpm;
@@ -575,7 +584,10 @@ export class Engine {
         if (v !== null) auto.set(c.target.path.join('/'), v);
       }
     }
+    // Controladores: o volume que passou por eles (bloco anterior) move os knobs ligados
+    if (p.links?.length) this.applyLinks(p, auto);
     this.auto = auto;
+    const ctlNext = new Map<string, number>();
 
     // Instrumentos
     const byCh = new Map<string, Ev[]>();
@@ -595,6 +607,7 @@ export class Engine {
       bpm,
       beat: beatAtStart,
       insertBus: (i) => (this.inserts[i] ? [this.inserts[i].L, this.inserts[i].R] : undefined),
+      liveIn: this.liveIn,
     };
     for (const ch of p.channels) {
       const st = this.channels.get(ch.id);
@@ -693,6 +706,11 @@ export class Engine {
         if (!rec) continue;
         this.applyFxAuto(['channels', ch.id, 'effects', e.id, 'params'], e.params, rec);
         const fx = rec.fx;
+        if (fx instanceof Follower) {
+          fx.process(st.L, st.R, n, fxCtx);
+          ctlNext.set(e.id, fx.level);
+          continue;
+        }
         if (e.mix >= 0.999) fx.process(st.L, st.R, n, fxCtx);
         else {
           const dl = st.L.slice(0, n), dr = st.R.slice(0, n);
@@ -707,10 +725,13 @@ export class Engine {
       const [gl, gr] = panGains(this.av(['channels', ch.id, 'pan'], ch.pan));
       const vol = ch.mute ? 0 : this.av(['channels', ch.id, 'volume'], ch.volume);
       const target = this.inserts[ch.insert] ?? this.inserts[0];
+      const v0 = st.lastVol ?? vol, dv = (vol - v0) / n;
+      st.lastVol = vol;
       for (let i = 0; i < n; i++) {
         const l = st.L[i], r = st.R[i];
-        target.L[i] += l * vol * gl;
-        target.R[i] += r * vol * gr;
+        const g = v0 + dv * (i + 1);
+        target.L[i] += l * g * gl;
+        target.R[i] += r * g * gr;
         const a = Math.abs(l) + Math.abs(r);
         if (a > peak) peak = a;
       }
@@ -739,6 +760,7 @@ export class Engine {
       bpm,
       beat: beatAtStart,
       insertBus: (i) => (this.inserts[i] ? [this.inserts[i].L, this.inserts[i].R] : undefined),
+      liveIn: this.liveIn,
     };
     for (const idx of this.order) {
       const m = p.mixer[idx];
@@ -749,6 +771,11 @@ export class Engine {
         if (!rec) continue;
         this.applyFxAuto(['mixer', idx, 'effects', e.id, 'params'], e.params, rec);
         const fx = rec.fx;
+        if (fx instanceof Follower) {
+          fx.process(st.L, st.R, n, ctx);
+          ctlNext.set(e.id, fx.level);
+          continue;
+        }
         if (e.mix >= 0.999) fx.process(st.L, st.R, n, ctx);
         else {
           const dl = st.L.slice(0, n), dr = st.R.slice(0, n);
@@ -767,9 +794,12 @@ export class Engine {
       const vl = muted ? 0 : mvol * gl;
       const vr = muted ? 0 : mvol * gr;
       const dest = this.inserts[m.output > 0 && m.output !== idx ? m.output : 0];
+      const [l0, r0] = st.lastG ?? [vl, vr];
+      const dl = (vl - l0) / n, dr = (vr - r0) / n;
+      st.lastG = [vl, vr];
       let pl = 0, pr = 0;
       for (let i = 0; i < n; i++) {
-        const l = st.L[i] * vl, r = st.R[i] * vr;
+        const l = st.L[i] * (l0 + dl * (i + 1)), r = st.R[i] * (r0 + dr * (i + 1));
         dest.L[i] += l;
         dest.R[i] += r;
         const al = Math.abs(l), ar = Math.abs(r);
@@ -781,6 +811,7 @@ export class Engine {
       st.peakR = Math.max(st.peakR, pr);
       if (collectStats) st.peakAll = Math.max(st.peakAll, pl, pr);
     }
+    this.ctl = ctlNext;
     const master = this.inserts[0];
     const mv = p.mixer[0]?.mute ? 0 : this.av(['mixer', 0, 'volume'], p.mixer[0]?.volume ?? 0.8);
     let pl = 0, pr = 0;
@@ -816,6 +847,33 @@ export class Engine {
   }
 
   private auto = new Map<string, number>();
+  /** Nível de cada Controlador no último bloco (id do efeito → 0..1). */
+  private ctl = new Map<string, number>();
+  private liveIn: [Float32Array, Float32Array] | undefined;
+
+  /**
+   * Knobs ligados a Controladores: valor de repouso (automação ou o do projeto) + depth × nível,
+   * na faixa normalizada do parâmetro. Vários controladores no mesmo knob se somam.
+   */
+  private applyLinks(p: Project, auto: Map<string, number>) {
+    for (const l of p.links!) {
+      const lv = this.ctl.get(l.source);
+      if (lv === undefined || !l.depth) continue;
+      const t = l.target;
+      const key = t.path.join('/');
+      let base = auto.get(key);
+      if (base === undefined) {
+        const v = getAt(p, t.path);
+        if (typeof v !== 'number') continue;
+        base = v;
+      }
+      const log = !!t.log && t.min > 0;
+      const norm = log ? Math.log(Math.max(t.min, base) / t.min) / Math.log(t.max / t.min) : (base - t.min) / (t.max - t.min || 1);
+      // limita à faixa do parâmetro, mas nunca corta o próprio valor de repouso (fader acima de 0 dB)
+      const x = Math.max(Math.min(0, norm), Math.min(Math.max(1, norm), norm + l.depth * lv));
+      auto.set(key, log ? t.min * Math.pow(t.max / t.min, x) : t.min + x * (t.max - t.min));
+    }
+  }
 
   /** Valor automatizado (se houver) ou o salvo no projeto. */
   private av(path: (string | number)[], base: number): number {
@@ -865,7 +923,7 @@ export class Engine {
     const spectrum = this.watched && this.scopeFresh ? analyzeSpectrum(this.scope, this.scopeW, this.sr) : null;
     this.scopeFresh = false;
     const countIn = this.playing && this.preroll > 0 ? Math.ceil((this.preroll - this.prerollPos) / PPQ) : 0;
-    return { playing: this.playing, mode: this.mode, patternId: this.patternId, tick: this.tick, meters, gr, activeChannels: active, lit: [...this.lit.keys()], spectrum, bpm: this.curBpm, transpose: this.curTranspose, countIn, countInTicks: this.playing && this.preroll > 0 ? this.preroll - this.prerollPos : 0, loops: this.loops, playId: this.playId };
+    return { playing: this.playing, mode: this.mode, patternId: this.patternId, tick: this.tick, meters, gr, activeChannels: active, lit: [...this.lit.keys()], spectrum, bpm: this.curBpm, transpose: this.curTranspose, countIn, countInTicks: this.playing && this.preroll > 0 ? this.preroll - this.prerollPos : 0, loops: this.loops, playId: this.playId, ctl: this.ctl.size ? Object.fromEntries(this.ctl) : undefined };
   }
 
   insertStats(): InsertStats[] {
