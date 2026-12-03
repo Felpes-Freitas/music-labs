@@ -605,8 +605,11 @@ Z…/ e Q…] teclado musical (`pianokeys.ts`, inclui , . ; / e [ = ]; o L segue
   (`TakeDetector` em `core/onset.ts`: aprende o ruído, exige som sustentado, limiar de
   volume, e usa uma 2ª captura com cancelamento de eco só para detectar).
 - **Melodify** (`Tune.tsx`): grava dentro da janela (onda ao vivo), abre arquivos ou áudios
-  da lista; notas como blocos (`core/pitchtrack.ts` YIN + segmentação; `core/psola.ts`
-  muda altura sem mudar duração); grade do tom (Ctrl: qualquer semitom, Shift: livre);
+  da lista; notas como blocos (`core/pitchtrack.ts` YIN + segmentação, quadro f centrado
+  em f·hop; `core/psola.ts` muda altura sem mudar duração — marcas num passa-baixa de fase
+  zero e síntese pelo espaçamento real dos ciclos: sem deslocamento sai idêntico, e a
+  micro-variação natural fica; 02/12/2026, antes soava robótico); `shifts()` interpola o
+  deslocamento entre notas vizinhas (≤150 ms) e suaviza ~70 ms; grade do tom (Ctrl: qualquer semitom, Shift: livre);
   tom detectado/escolhível (`core/key.ts`, `KeyPicker.tsx`); **Criar variante** (áudio
   novo) ou aplicar no próprio áudio (original guardado; desativar/reativar edições);
   Enviar para a playlist (variante vai logo abaixo do original). Botão **BPM**: detecta o

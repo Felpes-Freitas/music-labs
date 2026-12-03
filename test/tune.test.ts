@@ -98,3 +98,12 @@ test('notas vizinhas ligadas (legato, um semitom) continuam separadas', () => {
   assert.equal(notes.length, 2, notes.map((q) => q.pitch.toFixed(2)).join(' '));
   assert.ok(Math.abs(notes[0].pitch - 64) < 0.1 && Math.abs(notes[1].pitch - 65) < 0.1);
 });
+
+test('sem deslocamento o PSOLA devolve o áudio igual (não "robotiza" o que não foi mexido)', () => {
+  const x = sing([[57, 0.5], [60, 0.5]], 0.3);
+  const tr = trackPitch(x, SR);
+  const y = shiftPitch([x], tr, new Float32Array(tr.midi.length))[0];
+  let err = 0, e = 0;
+  for (let i = 0; i < x.length; i++) (err += (y[i] - x[i]) ** 2), (e += x[i] ** 2);
+  assert.ok(err / e < 1e-6, `erro relativo ${(err / e).toExponential(2)}`);
+});

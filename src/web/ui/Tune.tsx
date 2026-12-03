@@ -167,20 +167,29 @@ function stopPreview() {
 /** Deslocamento (semitons) de cada quadro, com transições suaves entre as notas. */
 function shifts(d: Doc) {
   const n = d.track.midi.length;
-  const raw = new Float32Array(n);
+  const fps = d.track.sr / d.track.hop;
+  const base = new Float32Array(n), straight = new Float32Array(n);
   d.notes.forEach((nt, i) => {
-    const base = d.target[i] - nt.pitch;
+    const b = d.target[i] - nt.pitch;
     for (let f = nt.i0; f < nt.i1; f++) {
+      base[f] = b;
       const m = d.track.midi[f];
-      raw[f] = base + (Number.isNaN(m) ? 0 : d.straight * (nt.pitch - m));
+      if (!Number.isNaN(m)) straight[f] = d.straight * (nt.pitch - m);
+    }
+    // entre duas notas próximas (escorregada, transição) o deslocamento passa de uma para
+    // a outra; com 0 no meio a voz "voltava" ao tom original em toda troca (tremido)
+    const nx = d.notes[i + 1];
+    if (nx && nx.i0 - nt.i1 <= 0.15 * fps) {
+      const b2 = d.target[i + 1] - nx.pitch, len = nx.i0 - nt.i1;
+      for (let f = nt.i1; f < nx.i0; f++) base[f] = b + ((b2 - b) * (f - nt.i1 + 1)) / (len + 1);
     }
   });
-  // média móvel curta (~40 ms) para não estalar nas trocas
-  const w = 4, out = new Float32Array(n);
+  // transição suave (~70 ms) entre as notas, como uma voz que chega na nota nova
+  const w = Math.round(0.035 * fps), out = new Float32Array(n);
   for (let f = 0; f < n; f++) {
     let s = 0, k = 0;
-    for (let j = Math.max(0, f - w); j <= Math.min(n - 1, f + w); j++) (s += raw[j]), k++;
-    out[f] = s / k;
+    for (let j = Math.max(0, f - w); j <= Math.min(n - 1, f + w); j++) (s += base[j]), k++;
+    out[f] = s / k + straight[f];
   }
   return out;
 }

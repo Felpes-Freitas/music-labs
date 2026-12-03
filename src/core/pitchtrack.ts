@@ -45,13 +45,15 @@ export function trackPitch(x: Float32Array, sr: number, minF = 70, maxF = 1100):
   }
   const tauMax = Math.ceil(dsr / minF), tauMin = Math.floor(dsr / maxF);
   const W = tauMax * 2;
-  const frames = Math.max(0, Math.floor((x.length - W * DEC) / HOP) + 1);
+  // o quadro f fica centrado em f·HOP (a janela começa meia janela antes)
+  const half = (W >> 1) * DEC;
+  const frames = Math.max(0, Math.floor((x.length - W * DEC + half) / HOP) + 1);
   const midi = new Float32Array(frames).fill(NaN);
   const rms = new Float32Array(frames);
   const df = new Float32Array(tauMax + 2);
   let peak = 1e-9;
   for (let f = 0; f < frames; f++) {
-    const s = f * HOP;
+    const s = Math.max(0, f * HOP - half);
     let e = 0;
     for (let i = 0; i < W * DEC; i++) e += x[s + i] * x[s + i];
     rms[f] = Math.sqrt(e / (W * DEC));
@@ -59,7 +61,7 @@ export function trackPitch(x: Float32Array, sr: number, minF = 70, maxF = 1100):
   }
   for (let f = 0; f < frames; f++) {
     if (rms[f] < peak * 0.01 || rms[f] < 1e-4) continue; // -40 dB do pico: silêncio
-    const s = Math.floor((f * HOP) / DEC);
+    const S = Math.max(0, f * HOP - half), s = S / DEC;
     // função diferença e normalização cumulativa (YIN)
     df[0] = 1;
     let run = 0;
@@ -81,7 +83,7 @@ export function trackPitch(x: Float32Array, sr: number, minF = 70, maxF = 1100):
       }
     if (tau < 0) continue;
     // refina na taxa original: procura o menor erro em volta de tau·DEC
-    const S = f * HOP, Wf = W * DEC;
+    const Wf = W * DEC;
     const err = (T: number) => {
       let sum = 0;
       for (let i = 0; i < Wf; i += 2) {
