@@ -15,11 +15,20 @@ import { followsTranspose, projectTranspose, TRANSPOSE_MAX, TRANSPOSE_MIN } from
 
 export const BLOCK = 128;
 
-/** O bloco só tem números válidos? (NaN ou ∞ em qualquer amostra deixa a soma não finita) */
+/**
+ * O bloco tem som válido? NaN ou ∞ em qualquer amostra deixa a soma não finita; um filtro
+ * disparado (valores enormes, mas ainda números) também cala a mixagem pelo limiter: acima de
+ * ~+60 dBFS (1000) numa amostra não é som de verdade.
+ */
 function finite(L: Float32Array, R: Float32Array, n: number) {
-  let s = 0;
-  for (let i = 0; i < n; i++) s += L[i] + R[i];
-  return Number.isFinite(s);
+  let s = 0, m = 0;
+  for (let i = 0; i < n; i++) {
+    const l = L[i], r = R[i];
+    s += l + r;
+    const a = l > r ? (l > -r ? l : -r) : r > -l ? r : -l;
+    if (a > m) m = a;
+  }
+  return Number.isFinite(s) && m < 1000;
 }
 
 interface ChannelState {

@@ -55,7 +55,10 @@ export class Audio {
         if (this.status.faults) this.reportFaults(this.status.faults);
         this.markRec();
         this.onStatus(this.status);
-      } else if (e.data.type === 'error') console.error('engine:', e.data.error);
+      } else if (e.data.type === 'error') {
+        console.error('engine:', e.data.error);
+        this.reportFaults([`erro: ${String(e.data.error).slice(0, 300)}`]);
+      }
       else if (e.data.type === 'resync') {
         const p = this.getProject();
         if (p) this.setProject(p);
@@ -67,6 +70,27 @@ export class Audio {
     if (p) this.setProject(p);
     if (this.watching) this.post({ type: 'watch', channel: this.watching });
     this.post({ type: 'transport', ...this.tp });
+  }
+
+  /** Retrato do áudio agora (diagnóstico remoto, sem recarregar a interface). */
+  diag() {
+    const s = this.status;
+    const db = (x: number) => (x > 0 ? Math.round(20 * Math.log10(x) * 10) / 10 : -Infinity);
+    return {
+      at: new Date().toISOString(),
+      build: (document.querySelector('script[src*="assets/index-"]') as HTMLScriptElement | null)?.src.split('/').pop(),
+      ctx: this.ctx ? { state: this.ctx.state, sampleRate: this.ctx.sampleRate, baseLatency: this.ctx.baseLatency, outputLatency: (this.ctx as any).outputLatency, currentTime: this.ctx.currentTime } : null,
+      statusAgeMs: Math.round(performance.now() - this.statusAt),
+      playing: s.playing,
+      mode: s.mode,
+      tick: Math.round(s.tick),
+      loops: s.loops,
+      // picos desde o último status (dB) e redução de ganho dos efeitos de cada insert
+      meters: s.meters.map(([l, r], i) => ({ i, peakDb: db(Math.max(l, r)), gr: s.gr[i] ? Math.round(s.gr[i] * 10) / 10 : 0 })).filter((m) => m.i === 0 || m.peakDb > -120 || m.gr > 0),
+      active: s.activeChannels,
+      liveInput: !!this.liveIn,
+      hidden: document.hidden,
+    };
   }
 
   /** Recuperações da engine (som inválido): console, log no servidor e aviso discreto. */

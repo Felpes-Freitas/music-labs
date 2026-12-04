@@ -307,6 +307,14 @@ scripts/     ferramentas de diagnóstico e testes de UI (os _*.mts são temporá
   interface loga no console, avisa (toast, no máx. 1 a cada 30 s) e o servidor anota em
   `STATE_DIR/faults.log` (`POST /api/fault`: hora, projeto, estágio, tick/voltas/sr) — **olhar esse
   arquivo para achar a causa original**. Teste: `test/nanguard.test.ts`.
+  Também conta como falha amostra acima de 1000 (~+60 dBFS: filtro disparado, que calava a mixagem
+  pelo limiter sem ser NaN) e exceção no worklet (`erro: ...` no mesmo log).
+- **Diagnóstico ao vivo sem recarregar** (o usuário relata "ficou mudo agora"): `GET /api/diag` pede à
+  interface aberta (WebSocket `diag` → `audio.diag()` → `POST /api/diag/result`) build, estado/taxa do
+  AudioContext, transporte, pico e redução de ganho de cada insert, canais ativos. **Não rebuildar nem
+  reiniciar antes** (a interface recarrega com build novo e o estado travado some). Para ouvir o que sai:
+  `pw-record -P stream.capture.sink=true --target <id do sink> --format f32 ...` (com `--target` no
+  stream do app o pw-record grava o **microfone** sem avisar). Tocar canais isolados: `POST /api/preview`.
 - `panic()` corta notas e recria os efeitos (mata caudas de reverb/delay): o **stop
   duplo** (parar com tudo parado) chama isso.
 - Instrumentos em `instruments.ts`/`prisma.ts`; efeitos em `effects.ts` (registro de

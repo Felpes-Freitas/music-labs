@@ -300,6 +300,10 @@ function connect() {
       case 'preview':
         remotePreview(m);
         break;
+      case 'diag':
+        // diagnóstico remoto (Claude): devolve o retrato do áudio sem mexer em nada
+        fetch('/api/diag/result', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: m.id, diag: audio.diag() }) }).catch(() => {});
+        break;
       case 'ui':
         remoteUi(m);
         break;

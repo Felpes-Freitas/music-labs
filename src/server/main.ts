@@ -47,6 +47,8 @@ const DIST = join(ROOT, 'dist');
 const store = new Store();
 let uiStatus: Record<string, unknown> = { playing: false, connected: false };
 const sockets = new Set<WebSocket>();
+/** Diagnósticos pedidos à interface esperando resposta (GET /api/diag). */
+const diagWait = new Map<string, (v: unknown) => void>();
 
 function broadcast(msg: unknown, except?: WebSocket) {
   const s = JSON.stringify(msg);
@@ -437,6 +439,22 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
           }
         const results = runActions(b.actions, b.origin ?? 'mcp', b.label);
         return json(res, 200, { results, rev: store.rev });
+      }
+      case 'GET /api/diag': {
+        // pede à interface aberta um retrato do áudio (medidores, limiter, contexto) e espera
+        const id = Math.random().toString(36).slice(2);
+        const got = new Promise<unknown>((ok) => {
+          diagWait.set(id, ok);
+          setTimeout(() => diagWait.delete(id) && ok({ error: 'a interface não respondeu (fechada ou travada?)' }), 3000);
+        });
+        broadcast({ type: 'diag', id });
+        return json(res, 200, await got);
+      }
+      case 'POST /api/diag/result': {
+        const b = await body(req);
+        diagWait.get(b.id)?.(b.diag);
+        diagWait.delete(b.id);
+        return json(res, 200, { ok: true });
       }
       case 'POST /api/fault': {
         // a engine recuperou de um som inválido (NaN): fica anotado para achar a causa
