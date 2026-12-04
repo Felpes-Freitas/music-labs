@@ -156,6 +156,13 @@ export function onLive(fn: (s: EngineStatus) => void) {
   return () => void liveListeners.delete(fn);
 }
 audio.getProject = () => state.project;
+// a engine zerou um trecho com som inválido em vez de ficar muda (antes só o stop duplo resolvia)
+let lastFaultToast = 0;
+audio.onFault = () => {
+  if (performance.now() - lastFaultToast < 30000) return;
+  lastFaultToast = performance.now();
+  toast('Som recuperado de uma falha (anotada para correção)');
+};
 audio.onStatus = (s) => {
   for (const l of liveListeners) l(s);
   midiOnStatus(s);

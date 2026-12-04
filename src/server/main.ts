@@ -2,7 +2,7 @@
 // expõe a API que o MCP usa, converte samples e faz render offline.
 
 import { createServer, IncomingMessage, ServerResponse } from 'node:http';
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -437,6 +437,13 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
           }
         const results = runActions(b.actions, b.origin ?? 'mcp', b.label);
         return json(res, 200, { results, rev: store.rev });
+      }
+      case 'POST /api/fault': {
+        // a engine recuperou de um som inválido (NaN): fica anotado para achar a causa
+        const b = await body(req);
+        const line = `${new Date().toISOString()}\t${store.project.name}\t${(b.faults ?? []).join(' | ')}\t${JSON.stringify(b.ctx ?? {})}\n`;
+        appendFileSync(join(STATE_DIR, 'faults.log'), line);
+        return json(res, 200, { ok: true });
       }
       case 'POST /api/tempo':
         return json(res, 200, await tempoOf(await body(req)));

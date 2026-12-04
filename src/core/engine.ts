@@ -15,6 +15,13 @@ import { followsTranspose, projectTranspose, TRANSPOSE_MAX, TRANSPOSE_MIN } from
 
 export const BLOCK = 128;
 
+/** O bloco só tem números válidos? (NaN ou ∞ em qualquer amostra deixa a soma não finita) */
+function finite(L: Float32Array, R: Float32Array, n: number) {
+  let s = 0;
+  for (let i = 0; i < n; i++) s += L[i] + R[i];
+  return Number.isFinite(s);
+}
+
 interface ChannelState {
   inst: Instrument;
   sig: string; // type + params serializados
@@ -83,6 +90,8 @@ export interface EngineStatus {
   countInTicks?: number;
   /** Nível (0..1) de cada Controlador, pelo id do efeito. */
   ctl?: Record<string, number>;
+  /** Estágios que soltaram NaN/∞ desde o último status (já recuperados). */
+  faults?: string[];
 }
 
 export interface InsertStats {
@@ -353,6 +362,9 @@ export class Engine {
     for (const [id, st] of this.channels) {
       const ch = p.channels.find((x) => x.id === id);
       for (const [eid, rec] of st.fx) fresh(rec, ch?.effects?.find((e) => e.id === eid)?.params);
+      // pedais do amp (reamp em tempo real) também guardam estado
+      if (st.amp) for (const rec of st.amp.values()) fresh(rec, rec.fx.p);
+      st.shifter = null;
     }
     this.inserts.forEach((st, i) => {
       for (const [eid, rec] of st.fx) fresh(rec, p.mixer[i]?.effects.find((e) => e.id === eid)?.params);
@@ -664,6 +676,10 @@ export class Engine {
               st.R[i] = st.R[i] * e.mix + dr[i] * (1 - e.mix);
             }
           }
+          if (!finite(st.L, st.R, n)) {
+            this.recreate(rec, e.params);
+            this.fault(`canal ${ch.name} · amp ${e.type}`, st.L, st.R, n);
+          }
         }
         const og = Math.pow(10, (ch.amp!.outGainDb ?? 0) / 20);
         if (og !== 1)
@@ -691,6 +707,13 @@ export class Engine {
         if (!st.shifter) st.shifter = new PitchShifter(this.sr, ch.type === 'audio' ? 60 : 40);
         st.shifter.process(st.L, st.R, 0, n, ratio);
       } else st.shifter = null;
+      if (!finite(st.L, st.R, n)) {
+        // som inválido do instrumento (ou do amp/pitch shifter): corta as vozes e recomeça limpo
+        st.inst.hardStop();
+        st.shifter = null;
+        if (st.amp) for (const [k, rec] of st.amp) st.amp.set(k, { ...rec, fx: createEffect(this.sr, rec.fx.type, rec.fx.p), autoSig: undefined });
+        this.fault(`canal ${ch.name} · som`, st.L, st.R, n);
+      }
       // Analisador do canal aberto na tela (som do instrumento, antes dos efeitos).
       if (ch.id === this.watched) {
         const mask = ANALYZER_SIZE - 1;
@@ -719,6 +742,10 @@ export class Engine {
             st.L[i] = st.L[i] * e.mix + dl[i] * (1 - e.mix);
             st.R[i] = st.R[i] * e.mix + dr[i] * (1 - e.mix);
           }
+        }
+        if (!finite(st.L, st.R, n)) {
+          this.recreate(rec, e.params);
+          this.fault(`canal ${ch.name} · ${e.type}`, st.L, st.R, n);
         }
       }
       let peak = 0;
@@ -765,6 +792,7 @@ export class Engine {
     for (const idx of this.order) {
       const m = p.mixer[idx];
       const st = this.inserts[idx];
+      if (!finite(st.L, st.R, n)) this.fault(`insert ${idx} (${m.name}) · entrada`, st.L, st.R, n);
       for (const e of m.effects) {
         if (!e.enabled) continue;
         const rec = st.fx.get(e.id);
@@ -785,6 +813,10 @@ export class Engine {
             st.L[i] = st.L[i] * w + dl[i] * d;
             st.R[i] = st.R[i] * w + dr[i] * d;
           }
+        }
+        if (!finite(st.L, st.R, n)) {
+          this.recreate(rec, e.params);
+          this.fault(`insert ${idx} (${m.name}) · ${e.type}`, st.L, st.R, n);
         }
       }
       if (idx === 0) continue;
@@ -823,6 +855,7 @@ export class Engine {
       if (Math.abs(r) > pr) pr = Math.abs(r);
       if (collectStats) master.sumSq += (l * l + r * r) * 0.5;
     }
+    if (!finite(outL, outR, n)) this.fault('saída', outL, outR, n);
     master.peakL = Math.max(master.peakL, pl);
     master.peakR = Math.max(master.peakR, pr);
     if (collectStats) {
@@ -847,6 +880,21 @@ export class Engine {
   }
 
   private auto = new Map<string, number>();
+  /**
+   * Estágios que soltaram valor inválido (NaN/∞) e foram recuperados neste período. Um único
+   * NaN que chegasse ao limiter/compressor/reverb travava o estado deles e a música ficava
+   * muda até o stop duplo (pânico); agora o bloco é zerado e só o culpado é recriado.
+   */
+  private faults: string[] = [];
+  private fault(where: string, L: Float32Array, R: Float32Array, n: number) {
+    L.fill(0, 0, n);
+    R.fill(0, 0, n);
+    if (this.faults.length < 20 && !this.faults.includes(where)) this.faults.push(where);
+  }
+  private recreate(rec: { fx: Fx; autoSig?: string }, params: Record<string, unknown>) {
+    rec.fx = createEffect(this.sr, rec.fx.type, params as any);
+    rec.autoSig = undefined;
+  }
   /** Nível de cada Controlador no último bloco (id do efeito → 0..1). */
   private ctl = new Map<string, number>();
   private liveIn: [Float32Array, Float32Array] | undefined;
@@ -923,7 +971,7 @@ export class Engine {
     const spectrum = this.watched && this.scopeFresh ? analyzeSpectrum(this.scope, this.scopeW, this.sr) : null;
     this.scopeFresh = false;
     const countIn = this.playing && this.preroll > 0 ? Math.ceil((this.preroll - this.prerollPos) / PPQ) : 0;
-    return { playing: this.playing, mode: this.mode, patternId: this.patternId, tick: this.tick, meters, gr, activeChannels: active, lit: [...this.lit.keys()], spectrum, bpm: this.curBpm, transpose: this.curTranspose, countIn, countInTicks: this.playing && this.preroll > 0 ? this.preroll - this.prerollPos : 0, loops: this.loops, playId: this.playId, ctl: this.ctl.size ? Object.fromEntries(this.ctl) : undefined };
+    return { playing: this.playing, mode: this.mode, patternId: this.patternId, tick: this.tick, meters, gr, activeChannels: active, lit: [...this.lit.keys()], spectrum, bpm: this.curBpm, transpose: this.curTranspose, countIn, countInTicks: this.playing && this.preroll > 0 ? this.preroll - this.prerollPos : 0, loops: this.loops, playId: this.playId, ctl: this.ctl.size ? Object.fromEntries(this.ctl) : undefined, faults: this.faults.length ? this.faults.splice(0) : undefined };
   }
 
   insertStats(): InsertStats[] {

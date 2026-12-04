@@ -52,6 +52,7 @@ export class Audio {
       if (e.data.type === 'status') {
         this.status = e.data.status;
         this.statusAt = performance.now();
+        if (this.status.faults) this.reportFaults(this.status.faults);
         this.markRec();
         this.onStatus(this.status);
       } else if (e.data.type === 'error') console.error('engine:', e.data.error);
@@ -66,6 +67,15 @@ export class Audio {
     if (p) this.setProject(p);
     if (this.watching) this.post({ type: 'watch', channel: this.watching });
     this.post({ type: 'transport', ...this.tp });
+  }
+
+  /** Recuperações da engine (som inválido): console, log no servidor e aviso discreto. */
+  onFault: (where: string[]) => void = () => {};
+  private reportFaults(f: string[]) {
+    console.warn('engine: som inválido recuperado em', f);
+    const s = this.status;
+    fetch('/api/fault', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ faults: f, ctx: { playing: s.playing, mode: s.mode, tick: Math.round(s.tick), loops: s.loops, sr: this.ctx?.sampleRate } }) }).catch(() => {});
+    this.onFault(f);
   }
 
   get running() {

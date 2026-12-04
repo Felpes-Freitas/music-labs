@@ -299,6 +299,14 @@ scripts/     ferramentas de diagnóstico e testes de UI (os _*.mts são temporá
 - **Transporte (fora do projeto)**: `setTransport({ region, loopOn, metronome })`;
   `play(mode, pattern, tick, countInBeats)` — contagem toca só o metrônomo; `loops` conta as
   voltas (a gravação usa). Status inclui `countIn` e `loops`.
+- **Rede contra NaN** (04/12/2026): um único NaN/∞ que chegasse ao limiter/compressor/reverb
+  travava o estado deles e a música ficava **muda até o stop duplo** (bug relatado pelo usuário).
+  Agora `finite()` confere cada bloco depois do instrumento (+amp/shifter), de cada efeito de canal,
+  de pedal do amp, da entrada de cada insert, de cada efeito de insert e da saída; inválido → zera o
+  bloco e recria só o culpado (`recreate`; instrumento: `hardStop`). Status traz `faults`; a
+  interface loga no console, avisa (toast, no máx. 1 a cada 30 s) e o servidor anota em
+  `STATE_DIR/faults.log` (`POST /api/fault`: hora, projeto, estágio, tick/voltas/sr) — **olhar esse
+  arquivo para achar a causa original**. Teste: `test/nanguard.test.ts`.
 - `panic()` corta notas e recria os efeitos (mata caudas de reverb/delay): o **stop
   duplo** (parar com tudo parado) chama isso.
 - Instrumentos em `instruments.ts`/`prisma.ts`; efeitos em `effects.ts` (registro de
