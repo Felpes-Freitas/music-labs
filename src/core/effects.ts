@@ -1,7 +1,7 @@
 // Efeitos de insert. Processam o buffer estéreo no lugar.
 
 import type { EffectType, Params } from './model.js';
-import { Biquad, DelayLine, OnePole, Svf, TAU, clamp, dbToGain } from './dsp.js';
+import { Biquad, DN, DelayLine, OnePole, Svf, TAU, clamp, dbToGain } from './dsp.js';
 import { EFFECTS, defaults } from './registry.js';
 
 export interface FxContext {
@@ -116,7 +116,7 @@ class Compressor extends Fx {
       const kr = key ? key[1][i] : R[i];
       const x = Math.max(Math.abs(kl), Math.abs(kr));
       const c = x > this.env ? att : rel;
-      this.env = x + (this.env - x) * c;
+      this.env = x + (this.env - x) * c + DN - DN;
       const db = 20 * Math.log10(this.env + 1e-9);
       let over = db - thr;
       let gr: number;
@@ -236,29 +236,30 @@ class Reverb extends Fx {
       x = this.lc[0].hp(x) * 0.03;
       let ol = 0, or = 0;
       for (let k = 0; k < 8; k++) {
+        // + DN - DN: sem restos desnormais na cauda (deixavam o reverb muito lento no silêncio)
         const cl = this.combL[k];
         const yl = cl.buf[cl.i];
-        cl.f = yl * (1 - damp) + cl.f * damp;
+        cl.f = yl * (1 - damp) + cl.f * damp + DN - DN;
         cl.buf[cl.i] = x + cl.f * room;
-        cl.i = (cl.i + 1) % cl.buf.length;
+        if (++cl.i === cl.buf.length) cl.i = 0;
         ol += yl;
         const cr = this.combR[k];
         const yr = cr.buf[cr.i];
-        cr.f = yr * (1 - damp) + cr.f * damp;
+        cr.f = yr * (1 - damp) + cr.f * damp + DN - DN;
         cr.buf[cr.i] = x + cr.f * room;
-        cr.i = (cr.i + 1) % cr.buf.length;
+        if (++cr.i === cr.buf.length) cr.i = 0;
         or += yr;
       }
       for (let k = 0; k < 4; k++) {
         const al = this.apL[k];
         const bl = al.buf[al.i];
-        al.buf[al.i] = ol + bl * 0.5;
-        al.i = (al.i + 1) % al.buf.length;
+        al.buf[al.i] = ol + bl * 0.5 + DN - DN;
+        if (++al.i === al.buf.length) al.i = 0;
         ol = bl - ol;
         const ar = this.apR[k];
         const br = ar.buf[ar.i];
-        ar.buf[ar.i] = or + br * 0.5;
-        ar.i = (ar.i + 1) % ar.buf.length;
+        ar.buf[ar.i] = or + br * 0.5 + DN - DN;
+        if (++ar.i === ar.buf.length) ar.i = 0;
         or = br - or;
       }
       L[i] = ol * w1 + or * w2;
@@ -462,7 +463,7 @@ class Gate extends Fx {
     const envRel = Math.exp(-1 / (0.02 * this.sr));
     for (let i = 0; i < n; i++) {
       const x = Math.max(Math.abs(L[i]), Math.abs(R[i]));
-      this.env = x > this.env ? x : this.env * envRel;
+      this.env = x > this.env ? x : this.env * envRel + DN - DN;
       const target = this.env > open ? 1 : this.env < close ? 0 : this.g > 0.5 ? 1 : 0;
       this.g = target > this.g ? target + (this.g - target) * att : target + (this.g - target) * rel;
       L[i] *= this.g;
@@ -638,7 +639,7 @@ class Wah extends Fx {
     const rel = Math.exp(-1 / (0.12 * this.sr)), att = Math.exp(-1 / (0.004 * this.sr));
     for (let i = 0; i < n; i++) {
       const x = Math.max(Math.abs(L[i]), Math.abs(R[i]));
-      this.env = x + (this.env - x) * (x > this.env ? att : rel);
+      this.env = x + (this.env - x) * (x > this.env ? att : rel) + DN - DN;
       if ((i & 15) === 0) {
         let target: number;
         if (mode === 'pedal') target = num(this.p, 'pedal', 0.5);

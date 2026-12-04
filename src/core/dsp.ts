@@ -1,5 +1,13 @@
 // Blocos de DSP básicos, sem dependências, usados por instrumentos e efeitos.
 
+
+/**
+ * Contra números desnormais: (x + DN) − DN vira 0 quando |x| < ~1e-36 e não muda nada
+ * audível. Filtros com realimentação decaindo no silêncio chegam a ~1e-308, faixa em que a
+ * CPU faz conta até 100× mais devagar (em JS não dá para ligar o flush-to-zero da CPU).
+ */
+export const DN = 1e-20;
+
 export const TAU = Math.PI * 2;
 export const dbToGain = (db: number) => Math.pow(10, db / 20);
 export const gainToDb = (g: number) => (g <= 1e-9 ? -180 : 20 * Math.log10(g));
@@ -131,8 +139,8 @@ export class Svf {
     const v3 = x - this.ic2;
     const v1 = this.a1 * this.ic1 + this.a2 * v3;
     const v2 = this.ic2 + this.a2 * this.ic1 + this.a3 * v3;
-    this.ic1 = 2 * v1 - this.ic1;
-    this.ic2 = 2 * v2 - this.ic2;
+    this.ic1 = 2 * v1 - this.ic1 + DN - DN;
+    this.ic2 = 2 * v2 - this.ic2 + DN - DN;
     if (mode === 0) return v2;
     if (mode === 2) return v1;
     return x - this.k * v1 - v2;
@@ -188,8 +196,9 @@ export class Biquad {
   }
   process(x: number): number {
     const y = this.b0 * x + this.z1;
-    this.z1 = this.b1 * x - this.a1 * y + this.z2;
-    this.z2 = this.b2 * x - this.a2 * y;
+    // + DN - DN: zera restos minúsculos (desnormais deixavam o EQ ~100× mais lento no silêncio)
+    this.z1 = this.b1 * x - this.a1 * y + this.z2 + DN - DN;
+    this.z2 = this.b2 * x - this.a2 * y + DN - DN;
     return y;
   }
 }
@@ -202,7 +211,7 @@ export class OnePole {
     this.a = Math.exp((-TAU * f) / sr);
   }
   lp(x: number) {
-    this.z = x * (1 - this.a) + this.z * this.a;
+    this.z = x * (1 - this.a) + this.z * this.a + DN - DN;
     return this.z;
   }
   hp(x: number) {
@@ -218,7 +227,7 @@ export class DelayLine {
     this.buf = new Float32Array(Math.max(4, size | 0));
   }
   write(x: number) {
-    this.buf[this.w] = x;
+    this.buf[this.w] = x + DN - DN;
     this.w = (this.w + 1) % this.buf.length;
   }
   read(delaySamples: number): number {

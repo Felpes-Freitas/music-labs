@@ -309,6 +309,15 @@ scripts/     ferramentas de diagnóstico e testes de UI (os _*.mts são temporá
   arquivo para achar a causa original**. Teste: `test/nanguard.test.ts`.
   Também conta como falha amostra acima de 1000 (~+60 dBFS: filtro disparado, que calava a mixagem
   pelo limiter sem ser NaN) e exceção no worklet (`erro: ...` no mesmo log).
+- **Desnormais = causa raiz do som morrendo** (04/12/2026): no "summer feels" (Track 2 da bateria muda)
+  os EQs recebiam silêncio e o estado dos biquads decaía até ~1e-308 (desnormal): **75 s de CPU no EQ
+  contra ~20 s de todo o resto**; o compasso 20 custava 105% do tempo real (CPU do notebook limitada a
+  1,6 GHz) e o Chromium passava a mandar zeros. Correção: `DN` em dsp.ts — `x + DN - DN` (DN = 1e-20)
+  nos estados de Biquad, Svf, OnePole, DelayLine.write, combs/allpass do reverb e envelopes de
+  compressor/gate/Controlador. Projeto inteiro caiu para ~26% do orçamento. **Todo filtro/efeito novo com
+  realimentação precisa disso** (em JS não há flush-to-zero). Teste: `test/denormal.test.ts`. Para medir
+  custo por efeito: embrulhar `process` dos protótipos (createEffect de cada tipo) e tocar o projeto
+  offline com `Engine` por blocos (orçamento = 128/48000 s por bloco).
 - **Saída do Chromium em zero** (causa real do "fica mudo até o stop duplo", 04/12/2026): pego no
   flagra pelo diagnóstico — o worklet entregava som (pico 0,2) e o analisador depois dele via −11 dB,
   mas a placa recebia **zeros exatos**; voltava sozinho ou com o stop duplo. É da camada de saída do
