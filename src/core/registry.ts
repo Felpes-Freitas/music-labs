@@ -343,7 +343,7 @@ export const EFFECTS: Record<EffectType, { label: string; description: string; p
   },
   overdrive: {
     label: 'Overdrive',
-    description: 'Overdrive de pedal: realça os médios e satura suave, ótimo para empurrar o amp.',
+    description: 'Overdrive de pedal: diodos assimétricos que respondem à palhetada, corcova de médios e sem fritura. Bom sozinho com o gabinete ou empurrando o amp.',
     params: [num('drive', 'Drive', 0, 1, 0.45), num('tone', 'Tom', 0, 1, 0.5), num('level', 'Volume', -24, 12, 0, 'dB')],
   },
   fuzz: {

@@ -472,16 +472,52 @@ class Gate extends Fx {
   }
 }
 
+/** ln(cosh x) sem estourar para |x| grande. */
+const lncosh = (x: number) => {
+  const a = Math.abs(x);
+  return a + Math.log1p(Math.exp(-2 * a)) - Math.LN2;
+};
+/** Diodos assimétricos: o lado negativo satura antes (2 diodos contra 1), como em vários pedais. */
+const OD_NEG = 1.6;
+const odClip = (x: number) => (x >= 0 ? Math.tanh(x) : Math.tanh(OD_NEG * x) / OD_NEG);
+const odClipInt = (x: number) => (x >= 0 ? lncosh(x) : lncosh(OD_NEG * x) / (OD_NEG * OD_NEG));
+
+/**
+ * Overdrive de pedal. O que dá o "molho" (e faltava na versão com tanh fixo):
+ * - pré-ênfase suave (1ª ordem): graves ainda entram no clipe, com menos força, em vez de
+ *   sumirem — corpo sem embolar;
+ * - diodos assimétricos + polarização que se move com a palhetada (o capacitor de acoplamento
+ *   carrega): a forma da onda e os harmônicos pares mudam com a dinâmica, o ataque "floresce";
+ * - sag: palhetada forte comprime um pouco o ganho e solta devagar;
+ * - antialias por antiderivada (ADAA), para não gerar frequências fora da série harmônica
+ *   (o som "digital/robótico") mesmo no retorno ao vivo, sem sobreamostragem;
+ * - depois do clipe: corcova de médios, tom em prateleira e passa-baixas que tira a fritura.
+ */
 class Overdrive extends Fx {
-  private hp = pair();
+  private pre = [new OnePole(), new OnePole()];
+  private mid = pair();
+  private shelf = pair();
   private lp = pair();
+  private lp2 = pair();
   private dc = [new OnePole(), new OnePole()];
+  private env = [0, 0];
+  private sag = [0, 0];
+  private x1 = [0, 0];
+  private F1 = [0, 0];
+  private hpHz = 400;
   protected update() {
-    if (!this.hp) return;
+    if (!this.mid) return;
+    const sr = this.sr;
     const tone = num(this.p, 'tone', 0.5);
-    for (const f of this.hp) f.setup('highpass', 720, this.sr, 0.6);
-    for (const f of this.lp) f.setup('lowpass', 900 * Math.pow(7, tone), this.sr, 0.6);
-    for (const f of this.dc) f.setLowpass(10, this.sr);
+    const drive = num(this.p, 'drive', 0.45);
+    // com mais drive, o pedal corta um pouco mais de grave antes do clipe (não embola)
+    this.hpHz = 220 + 260 * drive;
+    for (const f of this.pre) f.setLowpass(this.hpHz, sr);
+    for (const f of this.mid) f.setup('peak', 800, sr, 0.7, 3 + drive * 2);
+    for (const f of this.shelf) f.setup('highshelf', 2200, sr, 0.7, -10 + tone * 16);
+    for (const f of this.lp) f.setup('lowpass', Math.min(5200 + tone * 4000, sr * 0.45), sr, 0.6);
+    for (const f of this.lp2) f.setup('lowpass', Math.min(11000, sr * 0.45), sr, 0.707);
+    for (const f of this.dc) f.setLowpass(18, sr);
   }
   constructor(sr: number, type: EffectType, params: Params) {
     super(sr, type, params);
@@ -489,19 +525,45 @@ class Overdrive extends Fx {
   }
   process(L: Float32Array, R: Float32Array, n: number) {
     const drive = num(this.p, 'drive', 0.45);
-    const g = 1 + drive * drive * 60;
-    const out = dbToGain(num(this.p, 'level', 0)) * (0.9 / Math.tanh(1 + drive * 2));
+    const g = 1.5 + drive * drive * 55; // até ~35 dB: com a palheta leve ainda limpa um pouco
+    const out = dbToGain(num(this.p, 'level', 0)) * 0.5;
+    const envAtt = Math.exp(-1 / (0.002 * this.sr));
+    const envRel = Math.exp(-1 / (0.09 * this.sr));
+    const sagRel = Math.exp(-1 / (0.25 * this.sr));
+    const sagAtt = Math.exp(-1 / (0.01 * this.sr));
     const bufs = [L, R];
     for (let c = 0; c < 2; c++) {
-      const b = bufs[c], hp = this.hp[c], lp = this.lp[c], dc = this.dc[c];
+      const b = bufs[c], pre = this.pre[c], mid = this.mid[c], shelf = this.shelf[c], lp = this.lp[c], lp2 = this.lp2[c], dc = this.dc[c];
+      let env = this.env[c], sag = this.sag[c], x1 = this.x1[c], F1 = this.F1[c];
       for (let i = 0; i < n; i++) {
         const x = b[i];
-        // os graves passam limpos e só os médios/agudos saturam (o "mid hump")
-        const v = x * 0.5 + hp.process(x) * g;
-        let y = Math.tanh(v + 0.08) - 0.0798; // leve assimetria: harmônicos pares
-        y = lp.process(y);
+        // pré-ênfase: agudos/médios com ganho cheio, graves com ~1/4
+        const low = pre.lp(x);
+        const emph = x - low * 0.75;
+        let v = emph * g * (1 - sag);
+        // polarização que acompanha a palhetada (harmônicos pares que mudam com a dinâmica)
+        const a = Math.abs(v);
+        env = a > env ? a + (env - a) * envAtt : a + (env - a) * envRel + DN - DN;
+        const e = env / (1 + env);
+        v += 0.12 + 0.35 * e;
+        // sag: o "fôlego" do pedal; ataque forte comprime e solta devagar
+        const st = Math.min(0.2, e * 0.25);
+        sag = st > sag ? st + (sag - st) * sagAtt : st + (sag - st) * sagRel + DN - DN;
+        // clipe com antialias (ADAA de 1ª ordem)
+        const Fv = odClipInt(v);
+        const d = v - x1;
+        let y = Math.abs(d) > 1e-5 ? (Fv - F1) / d : odClip((v + x1) * 0.5);
+        x1 = v;
+        F1 = Fv;
+        // um pouco do sinal limpo (como o caminho de realimentação do pedal)
+        y += x * 0.15;
+        y = lp2.process(lp.process(shelf.process(mid.process(y))));
         b[i] = (y - dc.lp(y)) * out;
       }
+      this.env[c] = env;
+      this.sag[c] = sag;
+      this.x1[c] = x1;
+      this.F1[c] = F1;
     }
   }
 }
