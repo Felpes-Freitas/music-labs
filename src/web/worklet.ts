@@ -14,6 +14,8 @@ declare const currentTime: number;
 class MusicLabsProcessor extends AudioWorkletProcessor {
   engine = new Engine(sampleRate);
   blocks = 0;
+  outPeak = 0;
+  outBad = 0;
   constructor() {
     super();
     this.port.onmessage = (e: MessageEvent) => {
@@ -86,7 +88,25 @@ class MusicLabsProcessor extends AudioWorkletProcessor {
       this.port.postMessage({ type: 'error', error: String(err) });
       this.engine.panic();
     }
-    if (++this.blocks % 10 === 0) this.port.postMessage({ type: 'status', status: this.engine.status() });
+    // pico do que sai DE FATO para o navegador (depois da engine), para o diagnóstico
+    let pk = 0, bad = 0;
+    for (let i = 0; i < L.length; i++) {
+      const a = Math.abs(L[i]), b = Math.abs(R[i]);
+      if (!(a < 1e9) || !(b < 1e9)) bad++;
+      else if (a > pk || b > pk) pk = a > b ? a : b;
+    }
+    if (pk > this.outPeak) this.outPeak = pk;
+    this.outBad += bad;
+    if (++this.blocks % 10 === 0) {
+      try {
+        const status = this.engine.status();
+        this.port.postMessage({ type: 'status', status: { ...status, out: { peak: this.outPeak, bad: this.outBad, outs: outputs.length, chans: out.length } } });
+      } catch (err) {
+        this.port.postMessage({ type: 'error', error: 'status: ' + String(err) });
+      }
+      this.outPeak = 0;
+      this.outBad = 0;
+    }
     return true;
   }
 }

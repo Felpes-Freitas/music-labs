@@ -16,6 +16,8 @@ export class Audio {
   status: EngineStatus = { playing: false, mode: 'pattern', patternId: null, tick: 0, meters: [], gr: [], activeChannels: [], lit: [], spectrum: null, countIn: 0, loops: 0 };
   private watching: string | null = null;
   private loaded = new Set<string>();
+  /** Quantos nós da engine já foram criados (diagnóstico: deveria ser 1). */
+  nodeCount = 0;
   private loading = new Map<string, Promise<void>>();
   getProject: () => Project | null = () => null;
   onStatus: (s: EngineStatus) => void = () => {};
@@ -43,6 +45,7 @@ export class Audio {
     const ctx = new AudioContext({ latencyHint: audioBuffer() / 48000 });
     await ctx.audioWorklet.addModule(workletUrl);
     // a entrada só recebe algo quando um Controlador ouve a entrada ao vivo (syncLiveInput)
+    this.nodeCount++;
     const node = new AudioWorkletNode(ctx, 'musiclabs', { numberOfInputs: 1, channelCount: 2, channelCountMode: 'explicit', outputChannelCount: [2] });
     this.analyser = ctx.createAnalyser();
     this.analyser.fftSize = 2048;
@@ -72,6 +75,60 @@ export class Audio {
     this.post({ type: 'transport', ...this.tp });
   }
 
+  /** Pico (dB) do que a engine manda para a saída, visto pelo analisador depois dela. */
+  graphPeakDb(): number | null {
+    if (!this.analyser) return null;
+    const b = (this.peakBuf ??= new Float32Array(this.analyser.fftSize));
+    this.analyser.getFloatTimeDomainData(b);
+    let m = 0;
+    for (let i = 0; i < b.length; i++) {
+      const a = Math.abs(b[i]);
+      if (a > m) m = a;
+    }
+    return m > 0 ? Math.round(20 * Math.log10(m) * 10) / 10 : -200;
+  }
+  private peakBuf: Float32Array<ArrayBuffer> | null = null;
+
+  /**
+   * A saída do Chromium às vezes passa a entregar zeros à placa com a página tocando normalmente
+   * (bug relatado: "fica mudo até o stop duplo"). O servidor percebe e pede para religar, em
+   * passos cada vez mais fortes: 1) suspender/retomar o contexto (reabre o stream do sistema);
+   * 2) pânico (o que o stop duplo fazia); 3) recriar o contexto de áudio e continuar de onde estava.
+   */
+  async recoverOutput(attempt: number) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const what = attempt <= 1 ? 'suspender/retomar' : attempt === 2 ? 'pânico' : 'recriar o contexto';
+    console.warn('saída do navegador em zero: tentando', what);
+    this.reportFaults([`saída em zero → ${what}`]);
+    if (attempt <= 1) {
+      await ctx.suspend().catch(() => {});
+      await ctx.resume().catch(() => {});
+    } else if (attempt === 2) this.post({ type: 'panic' });
+    else await this.restartContext();
+  }
+
+  /** Fecha o contexto de áudio e cria outro (mesmo projeto), voltando a tocar de onde estava. */
+  async restartContext() {
+    const s = this.status;
+    const was = s.playing ? { mode: s.mode, pattern: s.patternId, tick: s.tick } : null;
+    const old = this.ctx;
+    if (this.liveIn) {
+      for (const t of this.liveIn.stream.getTracks()) t.stop();
+      this.liveIn = null;
+    }
+    this.ctx = null;
+    this.node = null;
+    this.analyser = null;
+    this.peakBuf = null;
+    this.initP = null;
+    this.loaded.clear();
+    await old?.close().catch(() => {});
+    await this.resume();
+    this.post({ type: 'transport', ...this.tp });
+    if (was) this.play(was.mode, was.pattern, Math.round(was.tick));
+  }
+
   /** Retrato do áudio agora (diagnóstico remoto, sem recarregar a interface). */
   diag() {
     const s = this.status;
@@ -90,6 +147,18 @@ export class Audio {
       active: s.activeChannels,
       liveInput: !!this.liveIn,
       hidden: document.hidden,
+      // o que o worklet entregou ao navegador (pico, amostras inválidas) e o que o grafo de áudio vê depois do nó
+      workletOut: (s as any).out,
+      analyserPeakDb: (() => {
+        if (!this.analyser) return null;
+        const b = new Float32Array(this.analyser.fftSize);
+        this.analyser.getFloatTimeDomainData(b);
+        let m = 0, bad = 0;
+        for (const x of b) (Number.isFinite(x) ? (m = Math.max(m, Math.abs(x))) : bad++);
+        return { peakDb: db(m), bad };
+      })(),
+      sinkId: (this.ctx as any)?.sinkId,
+      nodes: this.nodeCount,
     };
   }
 

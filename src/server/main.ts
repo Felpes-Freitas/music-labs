@@ -11,6 +11,7 @@ import * as A from '../core/actions.js';
 import * as S from '../core/studio.js';
 import * as T from '../core/toolchan.js';
 import * as K from '../core/controllers.js';
+import { outWatch } from './outwatch.js';
 import { rgbConfigure, rgbScene, rgbShutdown, rgbStatus } from './rgb.js';
 import { installDeviceAccess, installOpenRgb } from './openrgb.js';
 import { applyOps, type Op } from '../core/ops.js';
@@ -450,6 +451,12 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
         broadcast({ type: 'diag', id });
         return json(res, 200, await got);
       }
+      case 'POST /api/audio-reset': {
+        // religa a saída de áudio da interface na mão (attempt 1 suspender/retomar, 2 pânico, 3 recriar)
+        const b = await body(req);
+        broadcast({ type: 'audio-reset', attempt: Number(b.attempt ?? 1) });
+        return json(res, 200, { ok: true, uiConnected: sockets.size > 0 });
+      }
       case 'POST /api/diag/result': {
         const b = await body(req);
         diagWait.get(b.id)?.(b.diag);
@@ -722,7 +729,14 @@ export function startServer(port = PORT) {
         if (m.type === 'ops') store.apply(m.ops, id, m.label);
         else if (m.type === 'undo') store.undo();
         else if (m.type === 'redo') store.redo();
-        else if (m.type === 'status') uiStatus = { ...m.status, connected: true };
+        else if (m.type === 'status') {
+          uiStatus = { ...m.status, connected: true };
+          // saída do navegador zerada com a página tocando: pede para reiniciar a saída
+          outWatch(m.status, (attempt) => {
+            appendFileSync(join(STATE_DIR, 'faults.log'), `${new Date().toISOString()}\t${store.project.name}\tsaída do navegador em zero (tentativa ${attempt})\t${JSON.stringify({ bar: m.status.bar, graphDb: m.status.graphDb })}\n`);
+            broadcast({ type: 'audio-reset', attempt });
+          });
+        }
         else if (m.type === 'rgb') {
           // teclado RGB (OpenRGB): configuração e cena pedidas pela interface
           if (m.config) void rgbConfigure(m.config, m.explicit === true);

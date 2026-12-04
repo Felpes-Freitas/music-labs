@@ -309,6 +309,19 @@ scripts/     ferramentas de diagnóstico e testes de UI (os _*.mts são temporá
   arquivo para achar a causa original**. Teste: `test/nanguard.test.ts`.
   Também conta como falha amostra acima de 1000 (~+60 dBFS: filtro disparado, que calava a mixagem
   pelo limiter sem ser NaN) e exceção no worklet (`erro: ...` no mesmo log).
+- **Saída do Chromium em zero** (causa real do "fica mudo até o stop duplo", 04/12/2026): pego no
+  flagra pelo diagnóstico — o worklet entregava som (pico 0,2) e o analisador depois dele via −11 dB,
+  mas a placa recebia **zeros exatos**; voltava sozinho ou com o stop duplo. É da camada de saída do
+  Chromium/Electron 45, fora da página. Defesa: `src/server/outwatch.ts` — enquanto a interface toca,
+  o servidor ouve o monitor do sink onde o stream "MusicLabs" está (`pactl list sink-inputs` +
+  `pw-record` 8 kHz mono s16 em stdout); a interface manda `graphDb` (pico do analisador) no status
+  (1×/s). Página com som (> −50 dB) + placa em zero por 1,5 s → `audio-reset` com tentativas
+  crescentes (`audio.recoverOutput`): 1 suspender/retomar o contexto, 2 pânico, 3 `restartContext`
+  (fecha o AudioContext, cria outro e volta a tocar no mesmo tick); no máx. 3, depois espera o som
+  voltar. Não dispara se o usuário silenciou o app no mixer do sistema. Tudo vai para o faults.log
+  (**ver qual tentativa resolve** e, se for sempre a mesma, começar por ela). Manual:
+  `POST /api/audio-reset {attempt}`. O status do worklet traz `out` (pico real entregue) e o diag
+  traz `workletOut`/`analyserPeakDb`.
 - **Diagnóstico ao vivo sem recarregar** (o usuário relata "ficou mudo agora"): `GET /api/diag` pede à
   interface aberta (WebSocket `diag` → `audio.diag()` → `POST /api/diag/result`) build, estado/taxa do
   AudioContext, transporte, pico e redução de ganho de cada insert, canais ativos. **Não rebuildar nem

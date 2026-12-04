@@ -300,6 +300,10 @@ function connect() {
       case 'preview':
         remotePreview(m);
         break;
+      case 'audio-reset':
+        // o servidor ouviu a placa em zero com a página tocando: religa a saída do navegador
+        void audio.recoverOutput(m.attempt ?? 1);
+        break;
       case 'diag':
         // diagnóstico remoto (Claude): devolve o retrato do áudio sem mexer em nada
         fetch('/api/diag/result', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: m.id, diag: audio.diag() }) }).catch(() => {});
@@ -347,6 +351,8 @@ setInterval(() => {
       windows: (Object.keys(state.windows) as WindowId[]).filter((w) => state.windows[w].open),
       automationOpen: state.autoClip ?? undefined,
       bpmNow: s.bpm,
+      // pico do que a página manda para a saída (vigia da saída no servidor)
+      graphDb: s.playing ? audio.graphPeakDb() : undefined,
     },
   });
 }, 1000);
